@@ -1,6 +1,63 @@
 <mvc:View controllerName="bilanciosostenibilita.bds.controller.HomePage"
     xmlns:mvc="sap.ui.core.mvc"
-    xmlns="sap.m">
-    <Page id="page" title="{i18n>title}">
-    </Page>
+    xmlns="sap.m"
+    xmlns:f="sap.f"
+    xmlns:core="sap.ui.core">
+    
+    <f:FlexibleColumnLayout id="fclBDS" layout="OneColumn">
+        
+        <f:beginColumnPages>
+            <Page id="masterPage" title="Capitoli Bilancio">
+                <content>
+                    <SearchField placeholder="Cerca capitolo..." liveChange=".onSearch" />
+                    <List 
+                        id="listCapitoli" 
+                        items="{modelloSostenibilita>/Capitoli}" 
+                        mode="SingleSelectMaster" 
+                        selectionChange=".onSelectionChange">
+                        <ObjectListItem
+                            title="{modelloSostenibilita>Titolo}"
+                            type="Active"
+                            press=".onSelectionChange">
+                            <attributes>
+                                <ObjectAttribute text="{modelloSostenibilita>Sottotitolo}" />
+                            </attributes>
+                        </ObjectListItem>
+                    </List>
+                </content>
+            </Page>
+        </f:beginColumnPages>
+
+        <f:midColumnPages>
+            <Page id="detailPage" title="Dettaglio">
+                <headerContent>
+                    <MultiComboBox 
+                        id="kpiSelector" 
+                        placeholder="Scegli KPI..." 
+                        selectionFinish=".onKpiSelectionChange"
+                        items="{modelloKPI>/ListaKPI}"
+                        width="300px">
+                        <items>
+                            <core:Item key="{modelloKPI>KpiCodice}" text="{modelloKPI>Titolo}" />
+                        </items>
+                    </MultiComboBox>
+
+                    <Button 
+                        text="Documentazione" 
+                        icon="sap-icon://chain-link" 
+                        press=".onOpenLink" 
+                        type="Emphasized" />
+                    <Button 
+                        icon="sap-icon://decline" 
+                        type="Emphasized" 
+                        press=".onCloseDetail" />
+                </headerContent>
+                
+                <content>
+                    <VBox id="graphsContainer" class="sapUiMediumMargin" />
+                </content>
+            </Page>
+        </f:midColumnPages>
+
+    </f:FlexibleColumnLayout>
 </mvc:View>

@@ -1,0 +1,22 @@
+{
+  "Capitoli": [
+    {
+      "Codice": "ENV",
+      "Titolo": "Ambiente",
+      "Sottotitolo": "Emissioni e Energia",
+      "LinkDoc": "https://technisblu.it/"
+    },
+    {
+      "Codice": "SOC",
+      "Titolo": "Sociale",
+      "Sottotitolo": "Dipendenti e Comunità",
+      "LinkDoc": "https://technisblu.it/"
+    },
+    {
+      "Codice": "GOV",
+      "Titolo": "Governance",
+      "Sottotitolo": "Etica e Trasparenza",
+      "LinkDoc": "https://technisblu.it/"
+    }
+  ]
+}

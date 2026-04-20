@@ -1,0 +1,46 @@
+{
+  "ListaKPI": [
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "TOT_DIP",
+      "Titolo": "Totale Dipendenti",
+      "Descrizione": "Forza lavoro complessiva al 31/12.",
+      "TipoGrafico": "line"
+    },
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "GEN_DIST",
+      "Titolo": "Distribuzione per Genere",
+      "Descrizione": "Suddivisione della forza lavoro tra Uomini, Donne e Altro.",
+      "TipoGrafico": "pie"
+    },
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "ETA_DIST",
+      "Titolo": "Distribuzione per Fasce d'Età",
+      "Descrizione": "Suddivisione dipendenti per classi anagrafiche.",
+      "TipoGrafico": "column"
+    },
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "CONTR_LIV",
+      "Titolo": "Livelli Contrattuali",
+      "Descrizione": "Inquadramento dei dipendenti per livello CCNL.",
+      "TipoGrafico": "bar"
+    },
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "RAL_LIV",
+      "Titolo": "Livelli RAL",
+      "Descrizione": "Distribuzione dei dipendenti per fasce retributive annue lorde.",
+      "TipoGrafico": "column"
+    },
+    {
+      "CapitoloCodice": "SOC",
+      "KpiCodice": "TIT_STUDIO",
+      "Titolo": "Titoli di Studio",
+      "Descrizione": "Livello di istruzione della forza lavoro.",
+      "TipoGrafico": "donut"
+    }
+  ]
+}

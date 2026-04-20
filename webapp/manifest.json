@@ -43,6 +43,7 @@
   },
   "sap.ui": {
     "technology": "UI5",
+    "fullWidth": true,
     "icons": {
       "icon": "",
       "favIcon": "",
@@ -81,6 +82,14 @@
         "dataSource": "mainService",
         "preload": true,
         "settings": {}
+      },
+      "modelloSostenibilita": {
+        "type": "sap.ui.model.json.JSONModel",
+        "uri": "model/Capitoli.json"
+      },
+      "modelloKPI": {
+        "type": "sap.ui.model.json.JSONModel",
+        "uri": "model/KPI.json"
       }
     },
     "resources": {
