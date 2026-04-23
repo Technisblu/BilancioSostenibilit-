@@ -1,0 +1,12 @@
+{
+  "DatiJson": [
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Uomini", "Fascia": ">50", "Valore": 5 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Uomini", "Fascia": "40/49", "Valore": 2 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Donne", "Fascia": "40/49", "Valore": 6 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Donne", "Fascia": ">50", "Valore": 6 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Donne", "Fascia": "30/39", "Valore": 10 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Uomini", "Fascia": "30/39", "Valore": 9 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Uomini", "Fascia": "20/29", "Valore": 3 },
+    { "KpiCodice": "DIP_DETAIL", "Anno": 2025, "Genere": "Donne", "Fascia": "20/29", "Valore": 2 }
+  ]
+}

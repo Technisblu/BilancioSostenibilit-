@@ -6,11 +6,38 @@ sap.ui.define([
     "sap/m/GenericTile",
     "sap/m/TileContent",
     "sap/m/ImageContent",
-    "sap/m/Title"
-], function (Controller, Filter, FilterOperator, MessageToast, GenericTile, TileContent, ImageContent, Title) {
+    "sap/m/IllustratedMessage",
+    "sap/m/IllustratedMessageType"
+], function (Controller, Filter, FilterOperator, MessageToast, GenericTile, TileContent, ImageContent, IllustratedMessage, IllustratedMessageType) {
     "use strict";
 
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
+
+        // ============================================================
+        // UTILITY METHODS
+        // ============================================================
+
+        _getText: function (sKey, aArgs) {
+            var oBundle = this.getOwnerComponent().getModel("i18n").getResourceBundle();
+            return oBundle.getText(sKey, aArgs);
+        },
+
+        /**
+         * Mostra il messaggio illustrato quando non ci sono KPI selezionati
+         */
+        _showNoDataMessage: function () {
+            var oContainer = this.byId("graphsContainer");
+            oContainer.removeAllItems();
+            oContainer.addItem(new IllustratedMessage({
+                visual: IllustratedMessageType.NoData,
+                title: this._getText("noKpiSelectedTitle"),
+                description: this._getText("noKpiSelectedDesc")
+            }));
+        },
+
+        // ============================================================
+        // EVENT HANDLERS - MASTER PAGE
+        // ============================================================
 
         onSearch: function (oEvent) {
             var sQuery = oEvent.getParameter("newValue");
@@ -20,77 +47,113 @@ sap.ui.define([
             }
             var oList = this.byId("listCapitoli");
             var oBinding = oList.getBinding("items");
-            oBinding.filter(aFilters);
+            if (oBinding) {
+                oBinding.filter(aFilters);
+            }
         },
 
         onSelectionChange: function (oEvent) {
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
+            
             if (!oCtx) { return; }
 
+            var sCodiceCapitolo = oCtx.getProperty("Codice");
             var sTitolo = oCtx.getProperty("Titolo");
-            var oFCL = this.byId("fclBDS");
-            oFCL.setLayout(sap.f.LayoutType.TwoColumnsMidExpanded);
+            
+            this.byId("fclBDS").setLayout(sap.f.LayoutType.TwoColumnsMidExpanded);
 
             var oDetailPage = this.byId("detailPage");
-            oDetailPage.setTitle("Analisi: " + sTitolo);
+            oDetailPage.setTitle(this._getText("analysisLabel", [sTitolo]));
             oDetailPage.setBindingContext(oCtx, "modelloSostenibilita");
 
-            // Reset della selezione KPI e pulizia grafici ogni volta che cambio capitolo
-            this.byId("kpiSelector").setSelectedKeys([]);
-            this.byId("graphsContainer").removeAllItems();
+            var oKpiList = this.byId("kpiSelector");
+            if (oKpiList) {
+                oKpiList.removeSelections(true); 
+                var oBinding = oKpiList.getBinding("items");
+                if (oBinding) {
+                    var oFilter = new Filter("CapitoloCodice", FilterOperator.EQ, sCodiceCapitolo);
+                    oBinding.filter([oFilter]);
+                }
+            }
+
+            this._showNoDataMessage();
         },
 
-        /**
-         * Scatta quando l'utente finisce di selezionare i KPI dal MultiComboBox
-         */
+        // ============================================================
+        // EVENT HANDLERS - DETAIL PAGE (KPI SELECTION)
+        // ============================================================
+
         onKpiSelectionChange: function (oEvent) {
-            var aSelectedItems = oEvent.getParameter("selectedItems");
+            var oList = (oEvent.getSource && typeof oEvent.getSource === "function") ? oEvent.getSource() : oEvent;
+            var aSelectedItems = oList.getSelectedItems();
             var oContainer = this.byId("graphsContainer");
             
-            // Puliamo i grafici precedenti
             oContainer.removeAllItems();
 
-            aSelectedItems.forEach(function (oItem) {
-                var sKey = oItem.getKey();
-                var sText = oItem.getText();
-
-                // Creiamo un elemento grafico "placeholder" per ogni KPI scelto
-                // In futuro qui inseriremo il sap.viz.ui5.controls.VizFrame
-                var oTile = new GenericTile({
-                    header: sText,
-                    subheader: "Dati in tempo reale",
-                    class: "sapUiSmallMargin",
-                    tileContent: [
-                        new TileContent({
-                            content: new ImageContent({ src: "sap-icon://line-chart" })
-                        })
-                    ]
-                });
-
-                oContainer.addItem(oTile);
-            });
-
             if (aSelectedItems.length === 0) {
-                MessageToast.show("Seleziona almeno un KPI per visualizzare i grafici");
+                this._showNoDataMessage();
+                if (oEvent.getParameter && oEvent.getParameter("selectAll") !== undefined) {
+                    MessageToast.show(this._getText("msgSelectKpi"));
+                }
+                return;
             }
+
+            aSelectedItems.forEach(function (oItem) {
+                var oKpiCtx = oItem.getBindingContext("modelloKPI");
+                if (oKpiCtx) {
+                    var sKey = oKpiCtx.getProperty("KpiCodice");
+                    var sText = oKpiCtx.getProperty("Titolo");
+
+                    var oTile = new GenericTile({
+                        header: sText,
+                        subheader: this._getText("kpiCodeLabel", [sKey]),
+                        className: "sapUiSmallMargin",
+                        tileContent: [
+                            new TileContent({
+                                content: new ImageContent({ src: "sap-icon://line-chart" })
+                            })
+                        ]
+                    });
+                    oContainer.addItem(oTile);
+                }
+            }.bind(this));
         },
 
-        onCloseDetail: function () {
-            var oFCL = this.byId("fclBDS");
-            oFCL.setLayout(sap.f.LayoutType.OneColumn);
-            var oList = this.byId("listCapitoli");
+        onSelectAllKpi: function () {
+            var oList = this.byId("kpiSelector");
+            var aItems = oList.getItems();
+            if (aItems.length === 0) return;
+
+            aItems.forEach(function (oItem) {
+                oList.setSelectedItem(oItem, true);
+            });
+
+            this.onKpiSelectionChange(oList);
+        },
+
+        onDeselectAllKpi: function () {
+            var oList = this.byId("kpiSelector");
             oList.removeSelections(true);
+            this._showNoDataMessage();
+        },
+
+        // ============================================================
+        // GENERAL ACTIONS
+        // ============================================================
+
+        onCloseDetail: function () {
+            this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn);
+            this.byId("listCapitoli").removeSelections(true);
             this.byId("graphsContainer").removeAllItems();
         },
 
         onOpenLink: function () {
             var oCtx = this.byId("detailPage").getBindingContext("modelloSostenibilita");
-            if (oCtx) {
-                var sUrl = oCtx.getProperty("LinkDoc");
-                if (sUrl) { window.open(sUrl, "_blank"); }
+            if (oCtx && oCtx.getProperty("LinkDoc")) {
+                window.open(oCtx.getProperty("LinkDoc"), "_blank");
             } else {
-                MessageToast.show("Seleziona un capitolo");
+                MessageToast.show(this._getText("msgSelectChapter"));
             }
         }
     });
