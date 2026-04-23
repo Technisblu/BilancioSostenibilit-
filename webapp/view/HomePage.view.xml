@@ -10,14 +10,8 @@
             <Page id="masterPage" title="{i18n>masterPageTitle}">
                 <content>
                     <SearchField placeholder="{i18n>searchPlaceholder}" liveChange=".onSearch" />
-                    <List 
-                        id="listCapitoli" 
-                        items="{modelloSostenibilita>/Capitoli}" 
-                        mode="SingleSelectMaster" 
-                        selectionChange=".onSelectionChange">
-                        <ObjectListItem
-                            title="{modelloSostenibilita>Titolo}"
-                            type="Active">
+                    <List id="listCapitoli" items="{modelloSostenibilita>/Capitoli}" mode="SingleSelectMaster" selectionChange=".onSelectionChange">
+                        <ObjectListItem title="{modelloSostenibilita>Titolo}" type="Active">
                             <attributes>
                                 <ObjectAttribute text="{modelloSostenibilita>Sottotitolo}" />
                             </attributes>
@@ -30,16 +24,8 @@
         <f:midColumnPages>
             <Page id="detailPage" title="{i18n>detailPageTitle}">
                 <headerContent>
-                    <Button 
-                        text="{i18n>btnDocumentation}" 
-                        icon="sap-icon://chain-link" 
-                        press=".onOpenLink" 
-                        type="Emphasized" />
-                    <Button 
-                        tooltip="{i18n>btnDeclineHelp}"
-                        icon="sap-icon://decline" 
-                        type="Transparent" 
-                        press=".onCloseDetail" />
+                    <Button text="{i18n>btnDocumentation}" icon="sap-icon://chain-link" press=".onOpenLink" type="Emphasized" />
+                    <Button icon="sap-icon://decline" type="Transparent" press=".onCloseDetail" />
                 </headerContent>
                 
                 <content>
@@ -48,41 +34,19 @@
                             <OverflowToolbar>
                                 <Title text="{i18n>kpiPanelTitle}"/>
                                 <ToolbarSpacer />
-                                <Button 
-                                    icon="sap-icon://multiselect-all" 
-                                    type="Transparent"
-                                    press=".onSelectAllKpi" 
-                                    tooltip="{i18n>btnSelectAll}" />
-                                <Button 
-                                    icon="sap-icon://multiselect-none" 
-                                    type="Transparent"
-                                    press=".onDeselectAllKpi" 
-                                    tooltip="{i18n>btnDeselectAll}" />
+                                <Button icon="sap-icon://multiselect-all" type="Transparent" press=".onSelectAllKpi" />
+                                <Button icon="sap-icon://multiselect-none" type="Transparent" press=".onDeselectAllKpi" />
                             </OverflowToolbar>
                         </headerToolbar>
-                        <List 
-                            id="kpiSelector"
-                            mode="MultiSelect"
-                            includeItemInSelection="true"
-                            selectionChange=".onKpiSelectionChange"
-                            items="{modelloKPI>/ListaKPI}">
-                            <StandardListItem 
-                                title="{modelloKPI>Titolo}" 
-                                description="{modelloKPI>Descrizione}"
-                                icon="sap-icon://chart-axis" />
+                        <List id="kpiSelector" mode="MultiSelect" includeItemInSelection="true" selectionChange=".onKpiSelectionChange" items="{modelloKPI>/ListaKPI}">
+                            <StandardListItem title="{modelloKPI>Titolo}" description="{modelloKPI>Descrizione}" icon="sap-icon://chart-axis" />
                         </List>
                     </Panel>
 
-                    <FlexBox id="graphsContainer" wrap="Wrap" justifyContent="Start" class="sapUiMediumMargin"  width="100%">
-                        <IllustratedMessage 
-                            id="noKpiMessage"
-                            visual="NoData" 
-                            title="{i18n>noKpiSelectedTitle}" 
-                            description="{i18n>noKpiSelectedDesc}" />
-                    </FlexBox>
+                    <FlexBox id="graphsContainer" wrap="Wrap" justifyContent="Start" class="sapUiMediumMargin" width="100%">
+                        </FlexBox>
                 </content>
             </Page>
         </f:midColumnPages>
-
     </f:FlexibleColumnLayout>
 </mvc:View>

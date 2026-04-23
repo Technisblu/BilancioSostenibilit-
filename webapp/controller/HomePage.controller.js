@@ -3,28 +3,27 @@ sap.ui.define([
     "sap/ui/model/Filter",
     "sap/ui/model/FilterOperator",
     "sap/m/MessageToast",
-    "sap/m/GenericTile",
-    "sap/m/TileContent",
-    "sap/m/ImageContent",
     "sap/m/IllustratedMessage",
-    "sap/m/IllustratedMessageType"
-], function (Controller, Filter, FilterOperator, MessageToast, GenericTile, TileContent, ImageContent, IllustratedMessage, IllustratedMessageType) {
+    "sap/m/IllustratedMessageType",
+    "sap/viz/ui5/controls/VizFrame",
+    "sap/viz/ui5/data/FlattenedDataset",
+    "sap/viz/ui5/controls/common/feeds/FeedItem",
+    "sap/m/VBox",
+    "sap/m/OverflowToolbar",
+    "sap/m/Button",
+    "sap/m/Title",
+    "sap/m/ToolbarSpacer",
+    "sap/m/ActionSheet"
+], function (Controller, Filter, FilterOperator, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, VBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet) {
     "use strict";
 
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
-
-        // ============================================================
-        // UTILITY METHODS
-        // ============================================================
 
         _getText: function (sKey, aArgs) {
             var oBundle = this.getOwnerComponent().getModel("i18n").getResourceBundle();
             return oBundle.getText(sKey, aArgs);
         },
 
-        /**
-         * Mostra il messaggio illustrato quando non ci sono KPI selezionati
-         */
         _showNoDataMessage: function () {
             var oContainer = this.byId("graphsContainer");
             oContainer.removeAllItems();
@@ -35,117 +34,132 @@ sap.ui.define([
             }));
         },
 
-        // ============================================================
-        // EVENT HANDLERS - MASTER PAGE
-        // ============================================================
-
-        onSearch: function (oEvent) {
-            var sQuery = oEvent.getParameter("newValue");
-            var aFilters = [];
-            if (sQuery && sQuery.length > 0) {
-                aFilters.push(new Filter("Titolo", FilterOperator.Contains, sQuery));
-            }
-            var oList = this.byId("listCapitoli");
-            var oBinding = oList.getBinding("items");
-            if (oBinding) {
-                oBinding.filter(aFilters);
-            }
-        },
-
         onSelectionChange: function (oEvent) {
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
-            
-            if (!oCtx) { return; }
+            if (!oCtx) return;
 
-            var sCodiceCapitolo = oCtx.getProperty("Codice");
-            var sTitolo = oCtx.getProperty("Titolo");
-            
             this.byId("fclBDS").setLayout(sap.f.LayoutType.TwoColumnsMidExpanded);
-
-            var oDetailPage = this.byId("detailPage");
-            oDetailPage.setTitle(this._getText("analysisLabel", [sTitolo]));
-            oDetailPage.setBindingContext(oCtx, "modelloSostenibilita");
+            this.byId("detailPage").setTitle(this._getText("analysisLabel", [oCtx.getProperty("Titolo")]));
+            this.byId("detailPage").setBindingContext(oCtx, "modelloSostenibilita");
 
             var oKpiList = this.byId("kpiSelector");
-            if (oKpiList) {
-                oKpiList.removeSelections(true); 
-                var oBinding = oKpiList.getBinding("items");
-                if (oBinding) {
-                    var oFilter = new Filter("CapitoloCodice", FilterOperator.EQ, sCodiceCapitolo);
-                    oBinding.filter([oFilter]);
-                }
-            }
-
+            oKpiList.removeSelections(true);
+            oKpiList.getBinding("items").filter([new Filter("CapitoloCodice", "EQ", oCtx.getProperty("Codice"))]);
+            
             this._showNoDataMessage();
         },
 
-        // ============================================================
-        // EVENT HANDLERS - DETAIL PAGE (KPI SELECTION)
-        // ============================================================
-
-        onKpiSelectionChange: function (oEvent) {
-            var oList = (oEvent.getSource && typeof oEvent.getSource === "function") ? oEvent.getSource() : oEvent;
-            var aSelectedItems = oList.getSelectedItems();
+        onKpiSelectionChange: function () {
+            var aSelectedItems = this.byId("kpiSelector").getSelectedItems();
             var oContainer = this.byId("graphsContainer");
             
             oContainer.removeAllItems();
 
             if (aSelectedItems.length === 0) {
                 this._showNoDataMessage();
-                if (oEvent.getParameter && oEvent.getParameter("selectAll") !== undefined) {
-                    MessageToast.show(this._getText("msgSelectKpi"));
-                }
                 return;
             }
 
             aSelectedItems.forEach(function (oItem) {
                 var oKpiCtx = oItem.getBindingContext("modelloKPI");
-                if (oKpiCtx) {
-                    var sKey = oKpiCtx.getProperty("KpiCodice");
-                    var sText = oKpiCtx.getProperty("Titolo");
-
-                    var oTile = new GenericTile({
-                        header: sText,
-                        subheader: this._getText("kpiCodeLabel", [sKey]),
-                        className: "sapUiSmallMargin",
-                        tileContent: [
-                            new TileContent({
-                                content: new ImageContent({ src: "sap-icon://line-chart" })
-                            })
-                        ]
-                    });
-                    oContainer.addItem(oTile);
-                }
+                // Tipo predefinito all'avvio: column
+                oContainer.addItem(this._createVizFrameCard(oKpiCtx, "column"));
             }.bind(this));
+        },
+
+        _createVizFrameCard: function (oKpiCtx, sType) {
+            var sKpiCodice = oKpiCtx.getProperty("KpiCodice");
+            var sTitolo = oKpiCtx.getProperty("Titolo");
+            
+            // 1. Mapping Dimensioni
+            var sDimName = "Categoria", sDimValue = "{modelloDatiPerformance>Fascia}";
+            if (sKpiCodice === "GEN_DIST") sDimValue = "{modelloDatiPerformance>Genere}";
+            if (sKpiCodice === "TOT_DIP") sDimValue = "{modelloDatiPerformance>Anno}";
+
+            // 2. VizFrame
+            var oVizFrame = new VizFrame({
+                vizType: sType,
+                width: "100%", height: "300px",
+                uiConfig: { applicationSet: "fiori" },
+                vizProperties: {
+                    title: { text: sTitolo, visible: false },
+                    plotArea: { dataLabel: { visible: true } },
+                    legend: { visible: true }
+                }
+            });
+
+            // 3. Dataset
+            var oDataset = new FlattenedDataset({
+                dimensions: [{ name: sDimName, value: sDimValue }],
+                measures: [{ name: "Valore", value: "{modelloDatiPerformance>Valore}" }],
+                data: {
+                    path: "modelloDatiPerformance>/DatiJson",
+                    filters: [new Filter("KpiCodice", "EQ", sKpiCodice)]
+                }
+            });
+            oVizFrame.setDataset(oDataset);
+            oVizFrame.setModel(this.getOwnerComponent().getModel("modelloDatiPerformance"), "modelloDatiPerformance");
+
+            // 4. Feed Helper
+            var fnUpdateFeeds = function(sTargetType) {
+                oVizFrame.removeAllFeeds();
+                var bIsPie = (sTargetType === "pie" || sTargetType === "donut");
+                oVizFrame.addFeed(new FeedItem({ uid: bIsPie ? "size" : "valueAxis", type: "Measure", values: ["Valore"] }));
+                oVizFrame.addFeed(new FeedItem({ uid: bIsPie ? "color" : "categoryAxis", type: "Dimension", values: [sDimName] }));
+            };
+            fnUpdateFeeds(sType);
+
+            // 5. Bottone Impostazioni Card
+            var oSettingsBtn = new Button({
+                icon: "sap-icon://settings",
+                type: "Transparent",
+                press: function (oEvent) {
+                    var oTarget = oEvent.getSource();
+                    new ActionSheet({
+                        title: "Opzioni Grafico",
+                        buttons: [
+                            new Button({ text: "Istogramma", icon: "sap-icon://bar-chart", press: function() { oVizFrame.setVizType("column"); fnUpdateFeeds("column"); }}),
+                            new Button({ text: "Linee", icon: "sap-icon://line-chart", press: function() { oVizFrame.setVizType("line"); fnUpdateFeeds("line"); }}),
+                            new Button({ text: "Torta", icon: "sap-icon://pie-chart", press: function() { oVizFrame.setVizType("pie"); fnUpdateFeeds("pie"); }}),
+                            new Button({ text: "Toggle Legenda", icon: "sap-icon://legend", press: function() {
+                                var bVis = oVizFrame.getVizProperties().legend.visible;
+                                oVizFrame.setVizProperties({ legend: { visible: !bVis } });
+                            }})
+                        ]
+                    }).openBy(oTarget);
+                }
+            });
+
+            return new VBox({
+                width: "48%", minWidth: "320px",
+                items: [
+                    new OverflowToolbar({ content: [new Title({ text: sTitolo }), new ToolbarSpacer(), oSettingsBtn] }),
+                    oVizFrame
+                ],
+                class: "sapUiCard sapUiMediumMarginBottom sapUiContentPadding"
+            });
+        },
+
+        onSearch: function (oEvent) {
+            var sQuery = oEvent.getParameter("newValue");
+            this.byId("listCapitoli").getBinding("items").filter(sQuery ? [new Filter("Titolo", "Contains", sQuery)] : []);
         },
 
         onSelectAllKpi: function () {
             var oList = this.byId("kpiSelector");
-            var aItems = oList.getItems();
-            if (aItems.length === 0) return;
-
-            aItems.forEach(function (oItem) {
-                oList.setSelectedItem(oItem, true);
-            });
-
-            this.onKpiSelectionChange(oList);
+            oList.getItems().forEach(function (oItem) { oList.setSelectedItem(oItem, true); });
+            this.onKpiSelectionChange();
         },
 
         onDeselectAllKpi: function () {
-            var oList = this.byId("kpiSelector");
-            oList.removeSelections(true);
+            this.byId("kpiSelector").removeSelections(true);
             this._showNoDataMessage();
         },
-
-        // ============================================================
-        // GENERAL ACTIONS
-        // ============================================================
 
         onCloseDetail: function () {
             this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn);
             this.byId("listCapitoli").removeSelections(true);
-            this.byId("graphsContainer").removeAllItems();
         },
 
         onOpenLink: function () {
