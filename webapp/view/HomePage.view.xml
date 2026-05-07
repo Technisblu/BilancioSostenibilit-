@@ -5,7 +5,6 @@
     xmlns:core="sap.ui.core">
     
     <f:FlexibleColumnLayout id="fclBDS" layout="OneColumn">
-        
         <f:beginColumnPages>
             <Page id="masterPage" title="{i18n>masterPageTitle}">
                 <content>
@@ -24,10 +23,16 @@
         <f:midColumnPages>
             <Page id="detailPage" title="{i18n>detailPageTitle}">
                 <headerContent>
+                    <Button 
+                        id="btnDownloadReport"
+                        text="Esporta Report PNG" 
+                        icon="sap-icon://header" 
+                        press=".onDownloadAllCharts" 
+                        type="Default" />
+                    
                     <Button text="{i18n>btnDocumentation}" icon="sap-icon://chain-link" press=".onOpenLink" type="Emphasized" />
                     <Button icon="sap-icon://decline" type="Transparent" press=".onCloseDetail" />
                 </headerContent>
-                
                 <content>
                     <Panel expandable="true" expanded="true" class="sapUiSmallMargin" width="97%">
                         <headerToolbar>
@@ -42,9 +47,7 @@
                             <StandardListItem title="{modelloKPI>Titolo}" description="{modelloKPI>Descrizione}" icon="sap-icon://chart-axis" />
                         </List>
                     </Panel>
-
-                    <FlexBox id="graphsContainer" wrap="Wrap" justifyContent="Start" class="sapUiMediumMargin" width="100%">
-                        </FlexBox>
+                    <FlexBox id="graphsContainer" wrap="Wrap" justifyContent="Start" class="sapUiMediumMargin" width="100%"></FlexBox>
                 </content>
             </Page>
         </f:midColumnPages>
