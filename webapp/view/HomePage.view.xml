@@ -10,11 +10,19 @@
                 <content>
                     <SearchField placeholder="{i18n>searchPlaceholder}" liveChange=".onSearch" />
                     <List id="listCapitoli" items="{modelloSostenibilita>/Capitoli}" mode="SingleSelectMaster" selectionChange=".onSelectionChange">
-                        <ObjectListItem title="{modelloSostenibilita>Titolo}" type="Active">
-                            <attributes>
-                                <ObjectAttribute text="{modelloSostenibilita>Sottotitolo}" />
-                            </attributes>
-                        </ObjectListItem>
+                        <CustomListItem type="Active">
+                            <HBox alignItems="Center" justifyContent="SpaceBetween" class="sapUiSmallMarginBegin sapUiSmallMarginEnd sapUiTinyMarginTopBottom">
+                                <VBox>
+                                    <Title text="{modelloSostenibilita>Titolo}" />
+                                    <Label text="{modelloSostenibilita>Sottotitolo}" />
+                                </VBox>
+                                <Button 
+                                    icon="sap-icon://chain-link" 
+                                    type="Transparent"
+                                    tooltip="Apri Documentazione"
+                                    press=".onOpenLinkFromList" />
+                            </HBox>
+                        </CustomListItem>
                     </List>
                 </content>
             </Page>
@@ -29,8 +37,6 @@
                         icon="sap-icon://header" 
                         press=".onDownloadAllCharts" 
                         type="Default" />
-                    
-                    <Button text="{i18n>btnDocumentation}" icon="sap-icon://chain-link" press=".onOpenLink" type="Emphasized" />
                     <Button icon="sap-icon://decline" type="Transparent" press=".onCloseDetail" />
                 </headerContent>
                 <content>
