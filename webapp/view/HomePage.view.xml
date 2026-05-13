@@ -16,11 +16,7 @@
                                     <Title text="{modelloSostenibilita>Titolo}" />
                                     <Label text="{modelloSostenibilita>Sottotitolo}" />
                                 </VBox>
-                                <Button 
-                                    icon="sap-icon://chain-link" 
-                                    type="Transparent"
-                                    tooltip="Apri Documentazione"
-                                    press=".onOpenLinkFromList" />
+                                <Button icon="sap-icon://chain-link" type="Transparent" press=".onOpenLinkFromList" />
                             </HBox>
                         </CustomListItem>
                     </List>
@@ -31,12 +27,7 @@
         <f:midColumnPages>
             <Page id="detailPage" title="{i18n>detailPageTitle}">
                 <headerContent>
-                    <Button 
-                        id="btnDownloadReport"
-                        text="Esporta Report PNG" 
-                        icon="sap-icon://header" 
-                        press=".onDownloadAllCharts" 
-                        type="Default" />
+                    <Button id="btnDownloadReport" text="Esporta Report PNG" icon="sap-icon://header" press=".onDownloadAllCharts" />
                     <Button icon="sap-icon://decline" type="Transparent" press=".onCloseDetail" />
                 </headerContent>
                 <content>

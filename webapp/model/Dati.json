@@ -1,14 +1,14 @@
 {
   "DatiJson": [
-    { "KpiCodice": "TOT_DIP", "Anno": 2023, "Valore": 150 },
-    { "KpiCodice": "TOT_DIP", "Anno": 2024, "Valore": 180 },
-    { "KpiCodice": "TOT_DIP", "Anno": 2025, "Valore": 210 },
+    { "KpiCodice": "TOT_DIP", "Anno": 2023, "Valore": 150, "UM": "Nr. Persone" },
+    { "KpiCodice": "TOT_DIP", "Anno": 2024, "Valore": 180, "UM": "Nr. Persone" },
+    { "KpiCodice": "TOT_DIP", "Anno": 2025, "Valore": 210, "UM": "Nr. Persone" },
     
-    { "KpiCodice": "GEN_DIST", "Genere": "Uomini", "Valore": 120 },
-    { "KpiCodice": "GEN_DIST", "Genere": "Donne", "Valore": 85 },
-    { "KpiCodice": "GEN_DIST", "Genere": "Altro", "Valore": 5 },
+    { "KpiCodice": "GEN_DIST", "Genere": "Uomini", "Valore": 120, "UM": "FTE" },
+    { "KpiCodice": "GEN_DIST", "Genere": "Donne", "Valore": 85, "UM": "FTE" },
+    { "KpiCodice": "GEN_DIST", "Genere": "Altro", "Valore": 5, "UM": "FTE" },
     
-    { "KpiCodice": "ETA_DIST", "Fascia": "20/29", "Valore": 30 },
-    { "KpiCodice": "ETA_DIST", "Fascia": "30/39", "Valore": 60 }
+    { "KpiCodice": "ETA_DIST", "Fascia": "20/29", "Valore": 30, "UM": "FTE" },
+    { "KpiCodice": "ETA_DIST", "Fascia": "30/39", "Valore": 60, "UM": "FTE" }
   ]
 }

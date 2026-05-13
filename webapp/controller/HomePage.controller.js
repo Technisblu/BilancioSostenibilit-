@@ -7,7 +7,7 @@ sap.ui.define([
     "sap/viz/ui5/controls/VizFrame",
     "sap/viz/ui5/data/FlattenedDataset",
     "sap/viz/ui5/controls/common/feeds/FeedItem",
-    "sap/viz/ui5/controls/Popover", // Aggiunta dipendenza per il Popover
+    "sap/viz/ui5/controls/Popover",
     "sap/m/VBox",
     "sap/m/HBox",
     "sap/m/OverflowToolbar",
@@ -50,11 +50,9 @@ sap.ui.define([
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
             if (!oCtx) return;
-
             this.byId("fclBDS").setLayout(sap.f.LayoutType.TwoColumnsMidExpanded);
             this.byId("detailPage").setTitle(this._getText("analysisLabel", [oCtx.getProperty("Titolo")]));
             this.byId("detailPage").setBindingContext(oCtx, "modelloSostenibilita");
-
             var oKpiList = this.byId("kpiSelector");
             oKpiList.removeSelections(true);
             oKpiList.getBinding("items").filter([new Filter("CapitoloCodice", "EQ", oCtx.getProperty("Codice"))]);
@@ -65,12 +63,10 @@ sap.ui.define([
             var aSelectedItems = this.byId("kpiSelector").getSelectedItems();
             var oContainer = this.byId("graphsContainer");
             oContainer.removeAllItems();
-
             if (aSelectedItems.length === 0) {
                 this._showNoDataMessage();
                 return;
             }
-
             aSelectedItems.forEach(function (oItem) {
                 var oKpiCtx = oItem.getBindingContext("modelloKPI");
                 oContainer.addItem(this._createVizFrameCard(oKpiCtx, "column"));
@@ -82,42 +78,29 @@ sap.ui.define([
             var sTitolo = oKpiCtx.getProperty("Titolo");
             
             var sDimName = "Categoria", sDimValue = "{modelloDatiPerformance>Fascia}";
-            if (sKpiCodice === "GEN_DIST") sDimValue = "{modelloDatiPerformance>Genere}";
-            if (sKpiCodice === "TOT_DIP") sDimValue = "{modelloDatiPerformance>Anno}";
+            if (sKpiCodice === "GEN_DIST") { sDimName = "Genere"; sDimValue = "{modelloDatiPerformance>Genere}"; }
+            if (sKpiCodice === "TOT_DIP") { sDimName = "Anno"; sDimValue = "{modelloDatiPerformance>Anno}"; }
 
-            // Inizializzazione VizFrame
+            var aDati = this.getView().getModel("modelloDatiPerformance").getProperty("/DatiJson");
+            var oPrimoDato = aDati.find(function(d) { return d.KpiCodice === sKpiCodice; });
+            var sUM = oPrimoDato ? oPrimoDato.UM : "";
+
             var oVizFrame = new VizFrame({
                 vizType: sType,
                 width: "100%", height: "300px",
                 uiConfig: { applicationSet: "fiori" }
             });
 
-            // 1. MODIFICA: Proprietà Legenda e PlotArea
             oVizFrame.setVizProperties({
                 title: { visible: false },
                 plotArea: { 
-                    dataLabel: { 
-                        visible: true, 
-                        type: "value",
-                        style: { fontWeight: "bold" }
-                    },
-                    colorPalette: this._aCustomPalettes.eco_nature 
+                    dataLabel: { visible: true, style: { fontWeight: "bold" } },
+                    colorPalette: this._aCustomPalettes.eco_nature,
+                    gap: { barSpacing: 0.3 } 
                 },
-                legend: {
-                    visible: true,
-                    isScrollable: true,
-                    layout: {
-                        position: "bottom", // Legenda in basso per bilanci di sostenibilità
-                        alignment: "center"
-                    },
-                    title: { visible: true, text: sDimName }
-                },
-                legendGroup: {
-                    layout: { position: "bottom" }
-                },
-                interaction: {
-                    selectability: { mode: "inclusive" }
-                }
+                valueAxis: { title: { visible: true, text: sUM } },
+                categoryAxis: { title: { visible: true, text: sDimName } },
+                legend: { visible: true, layout: { position: "bottom" } }
             });
 
             var oDataset = new FlattenedDataset({
@@ -128,10 +111,10 @@ sap.ui.define([
                     filters: [new Filter("KpiCodice", "EQ", sKpiCodice)]
                 }
             });
+            
             oVizFrame.setDataset(oDataset);
-            oVizFrame.setModel(this.getOwnerComponent().getModel("modelloDatiPerformance"), "modelloDatiPerformance");
+            oVizFrame.setModel(this.getView().getModel("modelloDatiPerformance"), "modelloDatiPerformance");
 
-            // 2. MODIFICA: Gestione Feed (Legenda colori inclusa)
             var fnUpdateFeeds = function(sTargetType) {
                 oVizFrame.removeAllFeeds();
                 var bIsPie = (sTargetType === "pie" || sTargetType === "donut");
@@ -141,13 +124,11 @@ sap.ui.define([
                 } else {
                     oVizFrame.addFeed(new FeedItem({ uid: "valueAxis", type: "Measure", values: ["Valore"] }));
                     oVizFrame.addFeed(new FeedItem({ uid: "categoryAxis", type: "Dimension", values: [sDimName] }));
-                    // Aggiungendo il feed color anche qui, la legenda mostrerà i colori per ogni categoria
                     oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimName] }));
                 }
             };
             fnUpdateFeeds(sType);
 
-            // 3. MODIFICA: Integrazione Popover
             var oPopover = new Popover();
             oPopover.connect(oVizFrame.getVizUid());
 
@@ -161,10 +142,6 @@ sap.ui.define([
                         buttons: [
                             new Button({ text: "Istogramma", icon: "sap-icon://bar-chart", press: function() { oVizFrame.setVizType("column"); fnUpdateFeeds("column"); }}),
                             new Button({ text: "Torta", icon: "sap-icon://pie-chart", press: function() { oVizFrame.setVizType("pie"); fnUpdateFeeds("pie"); }}),
-                            new Button({ text: "Cambia Formato (%)", icon: "sap-icon://crm-service-manager", press: function() { 
-                                var sNewType = (oVizFrame.getVizProperties().plotArea.dataLabel.type === "value") ? "percentage" : "value";
-                                oVizFrame.setVizProperties({ plotArea: { dataLabel: { type: sNewType } } });
-                            }}),
                             new Button({ text: "Palette Colori", icon: "sap-icon://palette", press: function() { this._openColorDialog(oVizFrame); }.bind(this) }),
                             new Button({ text: "Scarica Singolo", icon: "sap-icon://download", press: function() { 
                                 oVizFrame.setVizProperties({ title: { visible: true, text: sTitolo } });
@@ -189,13 +166,13 @@ sap.ui.define([
         onDownloadAllCharts: function () {
             var oContainer = this.byId("graphsContainer");
             var aItems = oContainer.getItems();
-            var aVizFrames = aItems.filter(function(oI) { 
+            
+            // Filtriamo solo i VBox che contengono i grafici
+            var aCardBoxes = aItems.filter(function(oI) { 
                 return oI instanceof VBox && oI.getItems()[1] instanceof VizFrame; 
-            }).map(function(oV) { 
-                return oV.getItems()[1]; 
             });
 
-            if (aVizFrames.length === 0) { 
+            if (aCardBoxes.length === 0) { 
                 MessageToast.show("Nessun grafico da esportare"); 
                 return; 
             }
@@ -204,17 +181,20 @@ sap.ui.define([
             var ctx = canvas.getContext('2d');
             var iCol = 2, iW = 600, iH = 400;
             canvas.width = iW * iCol;
-            canvas.height = iH * Math.ceil(aVizFrames.length / iCol);
-            
+            canvas.height = iH * Math.ceil(aCardBoxes.length / iCol);
             ctx.fillStyle = "white"; 
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             var iLoaded = 0;
-            aVizFrames.forEach(function(oV, i) {
-                var sTitoloOriginale = oV.getVizProperties().title.text || "Grafico";
-                oV.setVizProperties({ title: { visible: true, text: sTitoloOriginale } });
-                var sSvg = oV.exportToSVGString({ width: iW - 40, height: iH - 40 });
-                oV.setVizProperties({ title: { visible: false } });
+            aCardBoxes.forEach(function(oCard, i) {
+                var oTitleControl = oCard.getItems()[0].getContent()[0]; // Recupera il Title dalla toolbar
+                var sTitoloReale = oTitleControl.getText();
+                var oVizFrame = oCard.getItems()[1];
+
+                // Applichiamo temporaneamente il titolo al grafico per l'esportazione
+                oVizFrame.setVizProperties({ title: { visible: true, text: sTitoloReale } });
+                var sSvg = oVizFrame.exportToSVGString({ width: iW - 40, height: iH - 40 });
+                oVizFrame.setVizProperties({ title: { visible: false } }); // Lo nascondiamo di nuovo subito dopo
 
                 var img = new Image();
                 var svgData = btoa(unescape(encodeURIComponent(sSvg)));
@@ -224,28 +204,19 @@ sap.ui.define([
                     var x = (i % iCol) * iW + 20;
                     var y = Math.floor(i / iCol) * iH + 20;
                     ctx.drawImage(img, x, y);
-                    
-                    if (++iLoaded === aVizFrames.length) {
+                    if (++iLoaded === aCardBoxes.length) {
                         canvas.toBlob(function(blob) {
-                            var sFileName = "Report_Sostenibilita_" + new Date().getTime() + ".png";
-                            File.save(blob, sFileName, "png", "image/png");
-                            MessageToast.show("Report generato con successo!");
+                            File.save(blob, "Report_Completo_Sostenibilita", "png", "image/png");
                         }, 'image/png');
                     }
                 };
             });
         },
 
-        onOpenLinkFromList: function (oEvent) {
-            var oCtx = oEvent.getSource().getBindingContext("modelloSostenibilita");
-            var sUrl = oCtx.getProperty("LinkDoc");
-            if (sUrl) {
-                window.open(sUrl, "_blank");
-            } else {
-                MessageToast.show("Documentazione non disponibile");
-            }
-        },
-
+        onSearch: function (oE) { this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", "Contains", oE.getParameter("newValue"))] : []); },
+        onSelectAllKpi: function () { var oL = this.byId("kpiSelector"); oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); this.onKpiSelectionChange(); },
+        onDeselectAllKpi: function () { this.byId("kpiSelector").removeSelections(true); this._showNoDataMessage(); },
+        onCloseDetail: function () { this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); this.byId("listCapitoli").removeSelections(true); },
         _openColorDialog: function (oVizFrame) {
             var oList = new List({
                 mode: "SingleSelectMaster",
@@ -263,11 +234,6 @@ sap.ui.define([
             });
             var oDialog = new Dialog({ title: "Palette Colori", content: [oList], beginButton: new Button({ text: "Chiudi", press: function () { oDialog.close(); } }) });
             oDialog.open();
-        },
-
-        onSearch: function (oE) { this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", "Contains", oE.getParameter("newValue"))] : []); },
-        onSelectAllKpi: function () { var oL = this.byId("kpiSelector"); oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); this.onKpiSelectionChange(); },
-        onDeselectAllKpi: function () { this.byId("kpiSelector").removeSelections(true); this._showNoDataMessage(); },
-        onCloseDetail: function () { this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); this.byId("listCapitoli").removeSelections(true); }
+        }
     });
 });
