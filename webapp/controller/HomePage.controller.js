@@ -77,13 +77,14 @@ sap.ui.define([
             var sKpiCodice = oKpiCtx.getProperty("KpiCodice");
             var sTitolo = oKpiCtx.getProperty("Titolo");
             
-            var sDimName = "Categoria", sDimValue = "{modelloDatiPerformance>Fascia}";
-            if (sKpiCodice === "GEN_DIST") { sDimName = "Genere"; sDimValue = "{modelloDatiPerformance>Genere}"; }
-            if (sKpiCodice === "TOT_DIP") { sDimName = "Anno"; sDimValue = "{modelloDatiPerformance>Anno}"; }
-
+            // Logica Dinamica basata sul nuovo JSON
             var aDati = this.getView().getModel("modelloDatiPerformance").getProperty("/DatiJson");
-            var oPrimoDato = aDati.find(function(d) { return d.KpiCodice === sKpiCodice; });
+            var aDatiFiltrati = aDati.filter(function(d) { return d.KpiCodice === sKpiCodice; });
+            
+            var oPrimoDato = aDatiFiltrati[0];
             var sUM = oPrimoDato ? oPrimoDato.UM : "";
+            // Usiamo il valore del campo "Etichetta" per definire il nome della dimensione
+            var sDimLabel = oPrimoDato ? oPrimoDato.Etichetta : "Dato";
 
             var oVizFrame = new VizFrame({
                 vizType: sType,
@@ -99,12 +100,13 @@ sap.ui.define([
                     gap: { barSpacing: 0.3 } 
                 },
                 valueAxis: { title: { visible: true, text: sUM } },
-                categoryAxis: { title: { visible: true, text: sDimName } },
+                categoryAxis: { title: { visible: true, text: sDimLabel } },
                 legend: { visible: true, layout: { position: "bottom" } }
             });
 
             var oDataset = new FlattenedDataset({
-                dimensions: [{ name: sDimName, value: sDimValue }],
+                // La dimensione punta al campo "Dato", ma mostrerà il nome contenuto in sDimLabel
+                dimensions: [{ name: sDimLabel, value: "{modelloDatiPerformance>Dato}" }],
                 measures: [{ name: "Valore", value: "{modelloDatiPerformance>Valore}" }],
                 data: {
                     path: "modelloDatiPerformance>/DatiJson",
@@ -120,11 +122,11 @@ sap.ui.define([
                 var bIsPie = (sTargetType === "pie" || sTargetType === "donut");
                 if (bIsPie) {
                     oVizFrame.addFeed(new FeedItem({ uid: "size", type: "Measure", values: ["Valore"] }));
-                    oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimName] }));
+                    oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimLabel] }));
                 } else {
                     oVizFrame.addFeed(new FeedItem({ uid: "valueAxis", type: "Measure", values: ["Valore"] }));
-                    oVizFrame.addFeed(new FeedItem({ uid: "categoryAxis", type: "Dimension", values: [sDimName] }));
-                    oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimName] }));
+                    oVizFrame.addFeed(new FeedItem({ uid: "categoryAxis", type: "Dimension", values: [sDimLabel] }));
+                    oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimLabel] }));
                 }
             };
             fnUpdateFeeds(sType);
@@ -167,7 +169,6 @@ sap.ui.define([
             var oContainer = this.byId("graphsContainer");
             var aItems = oContainer.getItems();
             
-            // Filtriamo solo i VBox che contengono i grafici
             var aCardBoxes = aItems.filter(function(oI) { 
                 return oI instanceof VBox && oI.getItems()[1] instanceof VizFrame; 
             });
@@ -187,14 +188,13 @@ sap.ui.define([
 
             var iLoaded = 0;
             aCardBoxes.forEach(function(oCard, i) {
-                var oTitleControl = oCard.getItems()[0].getContent()[0]; // Recupera il Title dalla toolbar
+                var oTitleControl = oCard.getItems()[0].getContent()[0]; 
                 var sTitoloReale = oTitleControl.getText();
                 var oVizFrame = oCard.getItems()[1];
 
-                // Applichiamo temporaneamente il titolo al grafico per l'esportazione
                 oVizFrame.setVizProperties({ title: { visible: true, text: sTitoloReale } });
                 var sSvg = oVizFrame.exportToSVGString({ width: iW - 40, height: iH - 40 });
-                oVizFrame.setVizProperties({ title: { visible: false } }); // Lo nascondiamo di nuovo subito dopo
+                oVizFrame.setVizProperties({ title: { visible: false } });
 
                 var img = new Image();
                 var svgData = btoa(unescape(encodeURIComponent(sSvg)));
@@ -217,6 +217,7 @@ sap.ui.define([
         onSelectAllKpi: function () { var oL = this.byId("kpiSelector"); oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); this.onKpiSelectionChange(); },
         onDeselectAllKpi: function () { this.byId("kpiSelector").removeSelections(true); this._showNoDataMessage(); },
         onCloseDetail: function () { this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); this.byId("listCapitoli").removeSelections(true); },
+        
         _openColorDialog: function (oVizFrame) {
             var oList = new List({
                 mode: "SingleSelectMaster",
