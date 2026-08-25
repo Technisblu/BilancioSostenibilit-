@@ -1,6 +1,8 @@
 sap.ui.define([
     "sap/ui/core/mvc/Controller",
+    "sap/ui/model/json/JSONModel",
     "sap/ui/model/Filter",
+    "sap/m/MessageBox",
     "sap/m/MessageToast",
     "sap/m/IllustratedMessage",
     "sap/m/IllustratedMessageType",
@@ -19,7 +21,7 @@ sap.ui.define([
     "sap/m/List",
     "sap/m/StandardListItem",
     "sap/ui/core/util/File"
-], function (Controller, Filter, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, Popover, VBox, HBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet, Dialog, List, StandardListItem, File) {
+], function (Controller, JSONModel, Filter, MessageBox, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, Popover, VBox, HBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet, Dialog, List, StandardListItem, File) {
     "use strict";
 
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
@@ -27,13 +29,149 @@ sap.ui.define([
         _aCustomPalettes: {
             "eco_nature": ["#b5d99c", "#e3f0d1", "#5d4037", "#d7bead", "#81c784"], 
             "pastel_dream": ["#b2ebf2", "#ffe0b2", "#f8bbd0", "#b2dfdb", "#e1bee7"], 
-            "vivid_pop": ["#ff5252", "#69f0ae", "#00bcd4", "#ffc107", "#7c4dff"],    
+            "vivid_pop": ["#ff5252", "#69f0ae", "#00bcd4", "#ffc107", "#7c4dff"],     
             "dark_modern": ["#2c3e50", "#8e44ad", "#dcdde1", "#27ae60", "#f39c12"]  
+        },
+
+        onInit: function () {
+            // Inizializzazione dei modelli JSON locali vuoti usati dalle viste e dai grafici
+            this.getView().setModel(new JSONModel([]), "modelloSostenibilita");
+            this.getView().setModel(new JSONModel([]), "modelloKPI");
+            this.getView().setModel(new JSONModel({ DatiJson: [] }), "modelloDatiPerformance");
+
+            // Avvio del caricamento dati
+            this._loadInitialData();
+        },
+
+        /**
+         * Carica i dati dal backend OData SAP (o in Fallback da JSON locali se la chiamata OData dà 404)
+         * @private
+         */
+        _loadInitialData: function () {
+            var oView = this.getView();
+            oView.setBusy(true);
+
+            oView.getModel("modelloSostenibilita").setData([]);
+    oView.getModel("modelloKPI").setData([]);
+    oView.getModel("modelloDatiPerformance").setData({ DatiJson: [] });
+
+            // Mappatura tra gli EntitySet OData e i file JSON locali per eventuale fallback in caso di 404
+            Promise.all([
+                this._fetchODataData("/CapitoliSet", "modelloSostenibilita", "model/mockdata/Capitoli.json"),
+                this._fetchODataData("/ListaKPISet", "modelloKPI", "model/mockdata/KPI.json"),
+                this._fetchODataData("/DatiSet", null, "model/mockdata/Dati.json")
+            ]).then(function (aResults) {
+                // aResults[2] contiene i dati per DatiSet
+                var oDatiModel = oView.getModel("modelloDatiPerformance");
+                if (oDatiModel) {
+                    oDatiModel.setData({ DatiJson: aResults[2] || [] });
+                }
+            }.bind(this)).catch(function (oError) {
+                console.error("Errore critico durante il recupero dei dati:", oError);
+                MessageBox.error("Errore durante il caricamento dei dati. Verificare le connessioni di rete.");
+            }).finally(function () {
+                // Sblocca SEMPRE la vista
+                oView.setBusy(false);
+            });
+        },
+
+        /**
+         * Legge da OData V2 con fallback automatico su file JSON locale se la richiesta fallisce (es. Errore 404)
+         * 
+         * @param {string} sEntitySet - Es. "/CapitoliSet"
+         * @param {string} [sLocalModelName] - Nome del JSONModel locale della vista
+         * @param {string} [sFallbackJsonPath] - Percorso relativo del JSON di riserva (es. "model/mockdata/Capitoli.json")
+         * @returns {Promise<Array>}
+         * @private
+         */
+        _fetchODataData: function (sEntitySet, sLocalModelName, sFallbackJsonPath) {
+            var oView = this.getView();
+            var oODataModel = this.getOwnerComponent().getModel("sgiOData");
+
+            return new Promise(function (resolve, reject) {
+
+                // Helper per gestire il caricamento dal file JSON di fallback locale
+                var fnLoadFallback = function (sReason) {
+                    if (!sFallbackJsonPath) {
+                        MessageBox.error("Chiamata fallita per " + sEntitySet + " (" + sReason + ") e nessun file locale specificato.");
+                        return reject(sReason);
+                    }
+
+                    console.warn("Chiamata OData a " + sEntitySet + " fallita (404/Errore). Caricamento dal file JSON di fallback: " + sFallbackJsonPath);
+
+                    var oFallbackModel = new JSONModel();
+                    oFallbackModel.loadData(sap.ui.require.toUrl("bilanciosostenibilita/bds/") + sFallbackJsonPath)
+                        .then(function () {
+                            var aData = oFallbackModel.getData();
+                            // Gestione sia se il JSON ha direttamente la struttura array, sia se è incapsulato in "results" o altro
+                            var aResults = Array.isArray(aData) ? aData : (aData.results || aData.DatiJson || []);
+
+                            if (sLocalModelName) {
+                                var oLocalModel = oView.getModel(sLocalModelName);
+                                if (!oLocalModel) {
+                                    oLocalModel = new JSONModel();
+                                    oView.setModel(oLocalModel, sLocalModelName);
+                                }
+                                oLocalModel.setData(aResults);
+                            }
+                            resolve(aResults);
+                        })
+                        .catch(function (oErr) {
+                            console.error("Fallito anche il caricamento del file JSON di riserva:", oErr);
+                            reject(oErr);
+                        });
+                };
+
+                // Se il modello OData non è presente nel Component.js, passa direttamente al fallback
+                if (!oODataModel) {
+                    return fnLoadFallback("Modello OData 'sgiOData' assente");
+                }
+
+                // Timeout per verificare che i metadata si carichino
+                var oMetadataPromise = oODataModel.metadataLoaded();
+                var oTimeoutPromise = new Promise(function (_, rejectTimeout) {
+                    setTimeout(function () { rejectTimeout("Metadata Timeout"); }, 5000);
+                });
+
+                Promise.race([oMetadataPromise, oTimeoutPromise]).then(function () {
+
+
+            
+            console.log("Servizio OData Base URL:", oODataModel.sServiceUrl);
+            console.log("EntitySet richiesto:", sEntitySet);
+            console.log("URI Finale Calcolato:", oODataModel.sServiceUrl + sEntitySet); 
+
+                    // Se i Metadata rispondono correttamente, esegui la read dell'EntitySet
+                    oODataModel.read(sEntitySet, {
+                        success: function (oData) {
+                            var aResults = (oData && oData.results) ? oData.results : [];
+
+                            if (sLocalModelName) {
+                                var oLocalModel = oView.getModel(sLocalModelName);
+                                if (!oLocalModel) {
+                                    oLocalModel = new JSONModel();
+                                    oView.setModel(oLocalModel, sLocalModelName);
+                                }
+                                oLocalModel.setData(aResults);
+                            }
+                            resolve(aResults);
+                        },
+                        error: function (oError) {
+
+                            fnLoadFallback("HTTP Status: " + (oError.statusCode || oError.statusText || "404"));
+                        }
+                    });
+                }).catch(function (sErrorReason) {
+                    fnLoadFallback(sErrorReason);
+
+                });
+
+            }.bind(this));
         },
 
         _getText: function (sKey, aArgs) {
             var oBundle = this.getOwnerComponent().getModel("i18n").getResourceBundle();
-            return oBundle.getText(sKey, aArgs);
+            return oBundle ? oBundle.getText(sKey, aArgs) : sKey;
         },
 
         _showNoDataMessage: function () {
@@ -47,6 +185,9 @@ sap.ui.define([
         },
 
         onSelectionChange: function (oEvent) {
+
+            debugger;
+
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
             if (!oCtx) return;
@@ -77,13 +218,11 @@ sap.ui.define([
             var sKpiCodice = oKpiCtx.getProperty("KpiCodice");
             var sTitolo = oKpiCtx.getProperty("Titolo");
             
-            // Logica Dinamica basata sul nuovo JSON
-            var aDati = this.getView().getModel("modelloDatiPerformance").getProperty("/DatiJson");
+            var aDati = this.getView().getModel("modelloDatiPerformance").getProperty("/DatiJson") || [];
             var aDatiFiltrati = aDati.filter(function(d) { return d.KpiCodice === sKpiCodice; });
             
             var oPrimoDato = aDatiFiltrati[0];
             var sUM = oPrimoDato ? oPrimoDato.UM : "";
-            // Usiamo il valore del campo "Etichetta" per definire il nome della dimensione
             var sDimLabel = oPrimoDato ? oPrimoDato.Etichetta : "Dato";
 
             var oVizFrame = new VizFrame({
@@ -105,7 +244,6 @@ sap.ui.define([
             });
 
             var oDataset = new FlattenedDataset({
-                // La dimensione punta al campo "Dato", ma mostrerà il nome contenuto in sDimLabel
                 dimensions: [{ name: sDimLabel, value: "{modelloDatiPerformance>Dato}" }],
                 measures: [{ name: "Valore", value: "{modelloDatiPerformance>Valore}" }],
                 data: {
@@ -213,10 +351,25 @@ sap.ui.define([
             });
         },
 
-        onSearch: function (oE) { this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", "Contains", oE.getParameter("newValue"))] : []); },
-        onSelectAllKpi: function () { var oL = this.byId("kpiSelector"); oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); this.onKpiSelectionChange(); },
-        onDeselectAllKpi: function () { this.byId("kpiSelector").removeSelections(true); this._showNoDataMessage(); },
-        onCloseDetail: function () { this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); this.byId("listCapitoli").removeSelections(true); },
+        onSearch: function (oE) { 
+            this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", "Contains", oE.getParameter("newValue"))] : []); 
+        },
+
+        onSelectAllKpi: function () { 
+            var oL = this.byId("kpiSelector"); 
+            oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); 
+            this.onKpiSelectionChange(); 
+        },
+
+        onDeselectAllKpi: function () { 
+            this.byId("kpiSelector").removeSelections(true); 
+            this._showNoDataMessage(); 
+        },
+
+        onCloseDetail: function () { 
+            this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); 
+            this.byId("listCapitoli").removeSelections(true); 
+        },
         
         _openColorDialog: function (oVizFrame) {
             var oList = new List({
@@ -233,7 +386,14 @@ sap.ui.define([
                     new StandardListItem({ title: "Moderno Dark" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "dark_modern" }))
                 ]
             });
-            var oDialog = new Dialog({ title: "Palette Colori", content: [oList], beginButton: new Button({ text: "Chiudi", press: function () { oDialog.close(); } }) });
+            var oDialog = new Dialog({ 
+                title: "Palette Colori", 
+                content: [oList], 
+                beginButton: new Button({ 
+                    text: "Chiudi", 
+                    press: function () { oDialog.close(); } 
+                }) 
+            });
             oDialog.open();
         }
     });

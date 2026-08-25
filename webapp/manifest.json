@@ -17,7 +17,7 @@
     },
     "dataSources": {
       "mainService": {
-        "uri": "/sap/opu/odata/sap/ZSYNTRA_SRV/",
+        "uri": "/sap/opu/odata/SAP/ZBILANCIO_SGI_SRV/",
         "type": "OData",
         "settings": {
           "annotations": [],
@@ -97,6 +97,15 @@
       "modelloDatiPerformance": {
         "type": "sap.ui.model.json.JSONModel",
         "uri": "model/Dati.json"
+      },
+      "sgiOData": {
+        "dataSource": "mainService",
+        "type": "sap.ui.model.odata.v2.ODataModel",
+        "settings": {
+          "defaultBindingMode": "TwoWay",
+          "defaultCountMode": "Inline",
+          "useBatch": true
+        }
       }
     },
     "resources": {

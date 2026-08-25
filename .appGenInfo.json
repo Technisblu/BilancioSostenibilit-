@@ -4,7 +4,7 @@
     "generatorPlatform": "SAP Business Application Studio",
     "serviceType": "SAP System (ABAP On-Premise)",
     "metadataFilename": "",
-    "serviceUrl": "http://virsapinftbp:9443/sap/opu/odata/sap/ZSYNTRA_SRV",
+    "serviceUrl": "http://virsapinftbp:9443/sap/opu/odata/sap/ZBILANCIO_SGI_SRV",
     "appName": "bds",
     "appTitle": "Bilancio di Sostenibilità",
     "appDescription": "Bilancio di Sostenibilità",
