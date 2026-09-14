@@ -20,8 +20,9 @@ sap.ui.define([
     "sap/m/Dialog",
     "sap/m/List",
     "sap/m/StandardListItem",
-    "sap/ui/core/util/File"
-], function (Controller, JSONModel, Filter, MessageBox, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, Popover, VBox, HBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet, Dialog, List, StandardListItem, File) {
+    "sap/ui/core/util/File",
+    "sap/ui/model/FilterOperator"
+], function (Controller, JSONModel, Filter, MessageBox, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, Popover, VBox, HBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet, Dialog, List, StandardListItem, File, FilterOperator) {
     "use strict";
 
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
@@ -39,12 +40,34 @@ sap.ui.define([
             this.getView().setModel(new JSONModel([]), "modelloKPI");
             this.getView().setModel(new JSONModel({ DatiJson: [] }), "modelloDatiPerformance");
 
-            // Avvio del caricamento dati
+            // Avvio del caricamento dati iniziale (solo Capitoli e KPI)
             this._loadInitialData();
         },
 
         /**
-         * Carica i dati dal backend OData SAP (o in Fallback da JSON locali se la chiamata OData dà 404)
+         * Gestisce l'apertura del link di documentazione del capitolo
+         * @param {sap.ui.base.Event} oEvent
+         */
+        onOpenDocLink: function (oEvent) {
+            if (oEvent && typeof oEvent.stopPropagation === "function") {
+                oEvent.stopPropagation();
+            }
+
+            var oButton = oEvent.getSource();
+            var oCtx = oButton.getBindingContext("modelloSostenibilita");
+
+            if (oCtx) {
+                var sLink = oCtx.getProperty("Link");
+                if (sLink) {
+                    sap.m.URLHelper.redirect(sLink, true);
+                } else {
+                    MessageToast.show("Nessun link di documentazione disponibile.");
+                }
+            }
+        },
+
+        /**
+         * Carica inizialmente le liste di Capitoli e KPI
          * @private
          */
         _loadInitialData: function () {
@@ -52,58 +75,48 @@ sap.ui.define([
             oView.setBusy(true);
 
             oView.getModel("modelloSostenibilita").setData([]);
-    oView.getModel("modelloKPI").setData([]);
-    oView.getModel("modelloDatiPerformance").setData({ DatiJson: [] });
+            oView.getModel("modelloKPI").setData([]);
+            oView.getModel("modelloDatiPerformance").setData({ DatiJson: [] });
 
-            // Mappatura tra gli EntitySet OData e i file JSON locali per eventuale fallback in caso di 404
             Promise.all([
                 this._fetchODataData("/CapitoliSet", "modelloSostenibilita", "model/mockdata/Capitoli.json"),
-                this._fetchODataData("/ListaKPISet", "modelloKPI", "model/mockdata/KPI.json"),
-                this._fetchODataData("/DatiSet", null, "model/mockdata/Dati.json")
-            ]).then(function (aResults) {
-                // aResults[2] contiene i dati per DatiSet
-                var oDatiModel = oView.getModel("modelloDatiPerformance");
-                if (oDatiModel) {
-                    oDatiModel.setData({ DatiJson: aResults[2] || [] });
-                }
-            }.bind(this)).catch(function (oError) {
+                this._fetchODataData("/ListaKPISet", "modelloKPI", "model/mockdata/KPI.json")
+            ]).catch(function (oError) {
                 console.error("Errore critico durante il recupero dei dati:", oError);
                 MessageBox.error("Errore durante il caricamento dei dati. Verificare le connessioni di rete.");
             }).finally(function () {
-                // Sblocca SEMPRE la vista
                 oView.setBusy(false);
             });
         },
 
         /**
-         * Legge da OData V2 con fallback automatico su file JSON locale se la richiesta fallisce (es. Errore 404)
+         * Legge da OData V2 con supporto ai filtri e fallback automatico su file JSON locale
          * 
          * @param {string} sEntitySet - Es. "/CapitoliSet"
          * @param {string} [sLocalModelName] - Nome del JSONModel locale della vista
-         * @param {string} [sFallbackJsonPath] - Percorso relativo del JSON di riserva (es. "model/mockdata/Capitoli.json")
+         * @param {string} [sFallbackJsonPath] - Percorso del JSON di riserva
+         * @param {sap.ui.model.Filter[]} [aFilters] - Filtri OData opzionali
          * @returns {Promise<Array>}
          * @private
          */
-        _fetchODataData: function (sEntitySet, sLocalModelName, sFallbackJsonPath) {
+        _fetchODataData: function (sEntitySet, sLocalModelName, sFallbackJsonPath, aFilters) {
             var oView = this.getView();
             var oODataModel = this.getOwnerComponent().getModel("sgiOData");
 
             return new Promise(function (resolve, reject) {
 
-                // Helper per gestire il caricamento dal file JSON di fallback locale
                 var fnLoadFallback = function (sReason) {
                     if (!sFallbackJsonPath) {
                         MessageBox.error("Chiamata fallita per " + sEntitySet + " (" + sReason + ") e nessun file locale specificato.");
                         return reject(sReason);
                     }
 
-                    console.warn("Chiamata OData a " + sEntitySet + " fallita (404/Errore). Caricamento dal file JSON di fallback: " + sFallbackJsonPath);
+                    console.warn("Chiamata OData a " + sEntitySet + " fallita (" + sReason + "). Caricamento dal file JSON di fallback: " + sFallbackJsonPath);
 
                     var oFallbackModel = new JSONModel();
                     oFallbackModel.loadData(sap.ui.require.toUrl("bilanciosostenibilita/bds/") + sFallbackJsonPath)
                         .then(function () {
                             var aData = oFallbackModel.getData();
-                            // Gestione sia se il JSON ha direttamente la struttura array, sia se è incapsulato in "results" o altro
                             var aResults = Array.isArray(aData) ? aData : (aData.results || aData.DatiJson || []);
 
                             if (sLocalModelName) {
@@ -122,12 +135,10 @@ sap.ui.define([
                         });
                 };
 
-                // Se il modello OData non è presente nel Component.js, passa direttamente al fallback
                 if (!oODataModel) {
                     return fnLoadFallback("Modello OData 'sgiOData' assente");
                 }
 
-                // Timeout per verificare che i metadata si carichino
                 var oMetadataPromise = oODataModel.metadataLoaded();
                 var oTimeoutPromise = new Promise(function (_, rejectTimeout) {
                     setTimeout(function () { rejectTimeout("Metadata Timeout"); }, 5000);
@@ -135,14 +146,7 @@ sap.ui.define([
 
                 Promise.race([oMetadataPromise, oTimeoutPromise]).then(function () {
 
-
-            
-            console.log("Servizio OData Base URL:", oODataModel.sServiceUrl);
-            console.log("EntitySet richiesto:", sEntitySet);
-            console.log("URI Finale Calcolato:", oODataModel.sServiceUrl + sEntitySet); 
-
-                    // Se i Metadata rispondono correttamente, esegui la read dell'EntitySet
-                    oODataModel.read(sEntitySet, {
+                    var oReadOptions = {
                         success: function (oData) {
                             var aResults = (oData && oData.results) ? oData.results : [];
 
@@ -157,13 +161,19 @@ sap.ui.define([
                             resolve(aResults);
                         },
                         error: function (oError) {
-
                             fnLoadFallback("HTTP Status: " + (oError.statusCode || oError.statusText || "404"));
                         }
-                    });
+                    };
+
+                    // Se presenti, aggiungiamo i filtri alla chiamata OData
+                    if (aFilters && aFilters.length > 0) {
+                        oReadOptions.filters = aFilters;
+                    }
+
+                    oODataModel.read(sEntitySet, oReadOptions);
+
                 }).catch(function (sErrorReason) {
                     fnLoadFallback(sErrorReason);
-
                 });
 
             }.bind(this));
@@ -185,33 +195,98 @@ sap.ui.define([
         },
 
         onSelectionChange: function (oEvent) {
-
-            debugger;
-
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
             if (!oCtx) return;
+
+            var vCodice = oCtx.getProperty("Codice");
+            var sCapitoloCodice = vCodice !== undefined && vCodice !== null ? String(vCodice).trim() : "";
+
             this.byId("fclBDS").setLayout(sap.f.LayoutType.TwoColumnsMidExpanded);
             this.byId("detailPage").setTitle(this._getText("analysisLabel", [oCtx.getProperty("Titolo")]));
             this.byId("detailPage").setBindingContext(oCtx, "modelloSostenibilita");
+            
             var oKpiList = this.byId("kpiSelector");
             oKpiList.removeSelections(true);
-            oKpiList.getBinding("items").filter([new Filter("CapitoloCodice", "EQ", oCtx.getProperty("Codice"))]);
+
+            // Filtro della lista dei KPI in base al capitolo selezionato
+            var oBinding = oKpiList.getBinding("items");
+            if (oBinding) {
+                if (sCapitoloCodice) {
+                    oBinding.filter([
+                        new Filter("Codice", FilterOperator.EQ, sCapitoloCodice)
+                    ]);
+                } else {
+                    oBinding.filter([]);
+                }
+            }
+
+            // Svuota i dati precedenti
+            this.getView().getModel("modelloDatiPerformance").setData({ DatiJson: [] });
             this._showNoDataMessage();
         },
 
+        /**
+         * Scatta al cambio di selezione dei KPI. Costruisce i filtri OData e chiama /DatiSet
+         */
         onKpiSelectionChange: function () {
             var aSelectedItems = this.byId("kpiSelector").getSelectedItems();
             var oContainer = this.byId("graphsContainer");
             oContainer.removeAllItems();
+
             if (aSelectedItems.length === 0) {
+                this.getView().getModel("modelloDatiPerformance").setData({ DatiJson: [] });
                 this._showNoDataMessage();
                 return;
             }
-            aSelectedItems.forEach(function (oItem) {
+
+            // 1. Recupero Codice Capitolo Selezionato
+            var oDetailPage = this.byId("detailPage");
+            var oCapitoloCtx = oDetailPage.getBindingContext("modelloSostenibilita");
+            var sCodiceCapitolo = oCapitoloCtx ? oCapitoloCtx.getProperty("Codice") : "";
+
+            // 2. Costruzione dei filtri per OData
+            var aFilters = [];
+
+            // Filtro 1: Codice Capitolo
+            if (sCodiceCapitolo) {
+                aFilters.push(new Filter("Codice", FilterOperator.EQ, String(sCodiceCapitolo).trim()));
+            }
+
+            // Filtro 2: Gruppo di KpiCodice selezionati (in logica OR)
+            var aKpiFilters = aSelectedItems.map(function (oItem) {
                 var oKpiCtx = oItem.getBindingContext("modelloKPI");
-                oContainer.addItem(this._createVizFrameCard(oKpiCtx, "column"));
-            }.bind(this));
+                return new Filter("KpiCodice", FilterOperator.EQ, oKpiCtx.getProperty("KpiCodice"));
+            });
+
+            if (aKpiFilters.length > 0) {
+                aFilters.push(new Filter({
+                    filters: aKpiFilters,
+                    and: false
+                }));
+            }
+
+            // 3. Esecuzione chiamata OData filtrata per /DatiSet
+            var oView = this.getView();
+            oView.setBusy(true);
+
+            this._fetchODataData("/DatiSet", null, "model/mockdata/Dati.json", aFilters)
+                .then(function (aDati) {
+                    // Aggiorna il modello locale con i dati ricevuti dal backend
+                    oView.getModel("modelloDatiPerformance").setData({ DatiJson: aDati });
+
+                    // Creazione dei grafici
+                    aSelectedItems.forEach(function (oItem) {
+                        var oKpiCtx = oItem.getBindingContext("modelloKPI");
+                        oContainer.addItem(this._createVizFrameCard(oKpiCtx, "column"));
+                    }.bind(this));
+                }.bind(this))
+                .catch(function (oError) {
+                    console.error("Errore durante il recupero dei dati per DatiSet:", oError);
+                })
+                .finally(function () {
+                    oView.setBusy(false);
+                });
         },
 
         _createVizFrameCard: function (oKpiCtx, sType) {
@@ -248,7 +323,7 @@ sap.ui.define([
                 measures: [{ name: "Valore", value: "{modelloDatiPerformance>Valore}" }],
                 data: {
                     path: "modelloDatiPerformance>/DatiJson",
-                    filters: [new Filter("KpiCodice", "EQ", sKpiCodice)]
+                    filters: [new Filter("KpiCodice", FilterOperator.EQ, sKpiCodice)]
                 }
             });
             
@@ -352,7 +427,7 @@ sap.ui.define([
         },
 
         onSearch: function (oE) { 
-            this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", "Contains", oE.getParameter("newValue"))] : []); 
+            this.byId("listCapitoli").getBinding("items").filter(oE.getParameter("newValue") ? [new Filter("Titolo", FilterOperator.Contains, oE.getParameter("newValue"))] : []); 
         },
 
         onSelectAllKpi: function () { 
@@ -363,7 +438,7 @@ sap.ui.define([
 
         onDeselectAllKpi: function () { 
             this.byId("kpiSelector").removeSelections(true); 
-            this._showNoDataMessage(); 
+            this.onKpiSelectionChange(); 
         },
 
         onCloseDetail: function () { 

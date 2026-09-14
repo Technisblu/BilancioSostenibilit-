@@ -8,6 +8,7 @@
 
     <f:FlexibleColumnLayout id="fclBDS" layout="OneColumn">
         
+        <!-- COLONNA DI SINISTRA (Lista Capitoli) -->
         <f:beginColumnPages>
             <Page title="{i18n>appTitle}">
                 <subHeader>
@@ -27,15 +28,37 @@
                         items="{modelloSostenibilita>/}"
                         noDataText="{i18n>noCapitoliDataText}"
                         growing="true">
-                        <StandardListItem
-                            title="{modelloSostenibilita>Titolo}"
-                            description="{modelloSostenibilita>Sottotitolo}"
-                            type="Navigation" />
+                        
+                        <CustomListItem 
+                            type="Active" 
+                            press=".onSelectionChange">
+                            <HBox 
+                                alignItems="Center" 
+                                justifyContent="SpaceBetween" 
+                                class="sapUiSmallMarginBeginEnd sapUiTinyMarginTopBottom">
+                                
+                                <!-- Testi del Capitolo -->
+                                <VBox justifyContent="Center" class="sapUiTinyMarginEnd">
+                                    <Title text="{modelloSostenibilita>Titolo}" level="H6" />
+                                    <Label text="{modelloSostenibilita>Sottotitolo}" design="Standard" class="sapUiTinyMarginTop" />
+                                </VBox>
+                                
+                                <!-- Pulsante Documento (Ben allineato e integrato) -->
+                                <Button 
+                                    icon="sap-icon://chain-link" 
+                                    type="Transparent"
+                                    tooltip="Apri documentazione"
+                                    press=".onOpenDocLink" 
+                                    visible="{= !!${modelloSostenibilita>Link} }" />
+                            </HBox>
+                        </CustomListItem>
+
                     </List>
                 </content>
             </Page>
         </f:beginColumnPages>
 
+        <!-- COLONNA DI DESTRA (Dettagli KPI e Grafici) -->
         <f:midColumnPages>
             <Page id="detailPage" showNavButton="true" navButtonPress=".onCloseDetail" busyIndicatorDelay="0">
                 <headerContent>
