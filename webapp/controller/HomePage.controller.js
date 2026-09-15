@@ -28,10 +28,29 @@ sap.ui.define([
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
 
         _aCustomPalettes: {
-            "eco_nature": ["#b5d99c", "#e3f0d1", "#5d4037", "#d7bead", "#81c784"], 
-            "pastel_dream": ["#b2ebf2", "#ffe0b2", "#f8bbd0", "#b2dfdb", "#e1bee7"], 
-            "vivid_pop": ["#ff5252", "#69f0ae", "#00bcd4", "#ffc107", "#7c4dff"],     
-            "dark_modern": ["#2c3e50", "#8e44ad", "#dcdde1", "#27ae60", "#f39c12"]  
+            // 1. Sostenibilità (Verde Bosco, Salvia, Ocra e Terra)
+            "eco_nature": [
+                "#2D5A27", "#E2B842", "#556B2F", "#F3D368", "#8B5A2B",
+                "#8F9E35", "#D4AF37", "#3B4D21", "#C7A75C", "#6B8E23"
+            ],
+            
+            // 2. Technis Blu Corporate (Blu Zaffiro, Giallo Logo, Ciano e Grigio Ardesia)
+            "technis_blu": [
+                "#1B365D", "#F2B831", "#2072B8", "#F7C95C", "#546E7A",
+                "#F57C00", "#5C9CE6", "#FFD54F", "#34495E", "#FFE082"
+            ],
+            
+            // 3. Executive Analytics (Classico alto contrasto)
+            "executive": [
+                "#1F77B4", "#FF7F0E", "#2CA02C", "#D62728", "#9467BD",
+                "#AEC7E8", "#FFBB78", "#98DF8A", "#FF9896", "#C5B0D5"
+            ],
+
+            // 4. Berry, Teal & Amber (Prugna, Ottanio, Ambra e Lampone)
+            "sunset_contrast": [
+                "#5B2C6F", "#008080", "#D35400", "#76D7C4", "#B03A2E",
+                "#117A65", "#F4D03F", "#884EA0", "#1F618D", "#E67E22"
+            ]
         },
 
         onInit: function () {
@@ -173,9 +192,6 @@ sap.ui.define([
             }));
         },
 
-        /**
-         * Selezione Capitolo: Filtra i KPI e SCARICA SUBITO i Dati dal Backend
-         */
         onSelectionChange: function (oEvent) {
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
@@ -196,7 +212,6 @@ sap.ui.define([
             var oKpiList = this.byId("kpiSelector");
             oKpiList.removeSelections(true);
 
-            // Filtro lista dei KPI per capitolo
             var oBinding = oKpiList.getBinding("items");
             if (oBinding) {
                 if (sCapitoloCodice) {
@@ -208,11 +223,9 @@ sap.ui.define([
                 }
             }
 
-            // Svuota i dati precedenti
             this.getView().getModel("modelloDatiPerformance").setData({ DatiJson: [] });
             this._showNoDataMessage();
 
-            // CHIAMATA ANTICIPATA: Scarica i dati performance per il Capitolo selezionato
             if (sCapitoloCodice) {
                 var oView = this.getView();
                 oView.setBusy(true);
@@ -232,9 +245,6 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Selezione KPI: Legge il valore di 'Tipografico' dall'OData e crea il grafico corrispondente
-         */
         onKpiSelectionChange: function () {
             var aSelectedItems = this.byId("kpiSelector").getSelectedItems();
             var oContainer = this.byId("graphsContainer");
@@ -245,13 +255,11 @@ sap.ui.define([
                 return;
             }
 
-            // Mappatura dinamica in base al campo Tipografico inviato da backend
             aSelectedItems.forEach(function (oItem) {
                 var oKpiCtx = oItem.getBindingContext("modelloKPI");
                 var sTipoGraficoRaw = oKpiCtx.getProperty("Tipografico") || "";
                 var sTipoGrafico = String(sTipoGraficoRaw).trim().toLowerCase();
 
-                // Se l'OData invia "pie", imposta grafico a torta; altrimenti di default istogramma stacked
                 var sVizType = (sTipoGrafico === "pie") ? "pie" : "stacked_column";
 
                 oContainer.addItem(this._createVizFrameCard(oKpiCtx, sVizType));
@@ -279,14 +287,27 @@ sap.ui.define([
 
             oVizFrame.setVizProperties({
                 title: { visible: false },
-                interaction: { noninteractiveMode: true },
+                interaction: { noninteractiveMode: false },
                 plotArea: { 
-                    dataLabel: { visible: true, style: { fontWeight: "bold" } },
-                    colorPalette: this._aCustomPalettes.eco_nature
+                    dataLabel: { 
+                        visible: true, 
+                        style: { fontWeight: "bold" },
+                        hideOverlapLabel: true,
+                        type: "value_percentage"
+                    },
+                    colorPalette: this._aCustomPalettes.technis_blu,
+                    drawingEffect: "glossy"
                 },
-                valueAxis: { title: { visible: true, text: sUM } },
+                valueAxis: { 
+                    title: { visible: true, text: sUM },
+                    label: { formatString: "#,##0" }
+                },
                 categoryAxis: { title: { visible: true, text: sDimLabel } },
-                legend: { visible: true, layout: { position: "bottom" } }
+                legend: { 
+                    visible: true, 
+                    layout: { position: "bottom" },
+                    isScrollable: true 
+                }
             });
 
             var oDataset = new FlattenedDataset({
@@ -465,15 +486,26 @@ sap.ui.define([
                     oDialog.close();
                 }.bind(this),
                 items: [
-                    new StandardListItem({ title: "Natura" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "eco_nature" })),
-                    new StandardListItem({ title: "Pastello" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "pastel_dream" })),
-                    new StandardListItem({ title: "Vivido" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "vivid_pop" })),
-                    new StandardListItem({ title: "Moderno Dark" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "dark_modern" }))
+                    new StandardListItem({ 
+                        title: "Technis Blu" 
+                    }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "technis_blu" })),
+
+                    new StandardListItem({ 
+                        title: "Natura e Sostenibilità" 
+                    }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "eco_nature" })),
+                    
+                    new StandardListItem({ 
+                        title: "Executive" 
+                    }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "executive" })),
+                    
+                    new StandardListItem({ 
+                        title: "Contrasto Caldo" 
+                    }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "sunset_contrast" }))
                 ]
             });
 
             oDialog = new Dialog({ 
-                title: "Palette Colori", 
+                title: "Seleziona Palette", 
                 content: [oList], 
                 beginButton: new Button({ 
                     text: "Chiudi", 
