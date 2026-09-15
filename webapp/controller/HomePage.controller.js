@@ -35,19 +35,13 @@ sap.ui.define([
         },
 
         onInit: function () {
-            // Inizializzazione dei modelli JSON locali vuoti usati dalle viste e dai grafici
             this.getView().setModel(new JSONModel([]), "modelloSostenibilita");
             this.getView().setModel(new JSONModel([]), "modelloKPI");
             this.getView().setModel(new JSONModel({ DatiJson: [] }), "modelloDatiPerformance");
 
-            // Avvio del caricamento dati iniziale (solo Capitoli e KPI)
             this._loadInitialData();
         },
 
-        /**
-         * Gestisce l'apertura del link di documentazione del capitolo
-         * @param {sap.ui.base.Event} oEvent
-         */
         onOpenDocLink: function (oEvent) {
             if (oEvent && typeof oEvent.stopPropagation === "function") {
                 oEvent.stopPropagation();
@@ -66,10 +60,6 @@ sap.ui.define([
             }
         },
 
-        /**
-         * Carica inizialmente le liste di Capitoli e KPI
-         * @private
-         */
         _loadInitialData: function () {
             var oView = this.getView();
             oView.setBusy(true);
@@ -89,16 +79,6 @@ sap.ui.define([
             });
         },
 
-        /**
-         * Legge da OData V2 con supporto ai filtri e fallback automatico su file JSON locale
-         * 
-         * @param {string} sEntitySet - Es. "/CapitoliSet"
-         * @param {string} [sLocalModelName] - Nome del JSONModel locale della vista
-         * @param {string} [sFallbackJsonPath] - Percorso del JSON di riserva
-         * @param {sap.ui.model.Filter[]} [aFilters] - Filtri OData opzionali
-         * @returns {Promise<Array>}
-         * @private
-         */
         _fetchODataData: function (sEntitySet, sLocalModelName, sFallbackJsonPath, aFilters) {
             var oView = this.getView();
             var oODataModel = this.getOwnerComponent().getModel("sgiOData");
@@ -165,7 +145,6 @@ sap.ui.define([
                         }
                     };
 
-                    // Se presenti, aggiungiamo i filtri alla chiamata OData
                     if (aFilters && aFilters.length > 0) {
                         oReadOptions.filters = aFilters;
                     }
@@ -194,6 +173,9 @@ sap.ui.define([
             }));
         },
 
+        /**
+         * Selezione Capitolo: Filtra i KPI e SCARICA SUBITO i Dati dal Backend
+         */
         onSelectionChange: function (oEvent) {
             var oItem = oEvent.getParameter("listItem") || oEvent.getSource();
             var oCtx = oItem.getBindingContext("modelloSostenibilita");
@@ -206,10 +188,15 @@ sap.ui.define([
             this.byId("detailPage").setTitle(this._getText("analysisLabel", [oCtx.getProperty("Titolo")]));
             this.byId("detailPage").setBindingContext(oCtx, "modelloSostenibilita");
             
+            var oKpiPanel = this.byId("kpiPanel");
+            if (oKpiPanel) {
+                oKpiPanel.setExpanded(true);
+            }
+
             var oKpiList = this.byId("kpiSelector");
             oKpiList.removeSelections(true);
 
-            // Filtro della lista dei KPI in base al capitolo selezionato
+            // Filtro lista dei KPI per capitolo
             var oBinding = oKpiList.getBinding("items");
             if (oBinding) {
                 if (sCapitoloCodice) {
@@ -224,10 +211,29 @@ sap.ui.define([
             // Svuota i dati precedenti
             this.getView().getModel("modelloDatiPerformance").setData({ DatiJson: [] });
             this._showNoDataMessage();
+
+            // CHIAMATA ANTICIPATA: Scarica i dati performance per il Capitolo selezionato
+            if (sCapitoloCodice) {
+                var oView = this.getView();
+                oView.setBusy(true);
+
+                var aFilters = [new Filter("Codice", FilterOperator.EQ, sCapitoloCodice)];
+
+                this._fetchODataData("/DatiSet", null, "model/mockdata/Dati.json", aFilters)
+                    .then(function (aDati) {
+                        oView.getModel("modelloDatiPerformance").setData({ DatiJson: aDati });
+                    })
+                    .catch(function (oError) {
+                        console.error("Errore recupero anticipato dati:", oError);
+                    })
+                    .finally(function () {
+                        oView.setBusy(false);
+                    });
+            }
         },
 
         /**
-         * Scatta al cambio di selezione dei KPI. Costruisce i filtri OData e chiama /DatiSet
+         * Selezione KPI: Legge il valore di 'Tipografico' dall'OData e crea il grafico corrispondente
          */
         onKpiSelectionChange: function () {
             var aSelectedItems = this.byId("kpiSelector").getSelectedItems();
@@ -235,58 +241,21 @@ sap.ui.define([
             oContainer.removeAllItems();
 
             if (aSelectedItems.length === 0) {
-                this.getView().getModel("modelloDatiPerformance").setData({ DatiJson: [] });
                 this._showNoDataMessage();
                 return;
             }
 
-            // 1. Recupero Codice Capitolo Selezionato
-            var oDetailPage = this.byId("detailPage");
-            var oCapitoloCtx = oDetailPage.getBindingContext("modelloSostenibilita");
-            var sCodiceCapitolo = oCapitoloCtx ? oCapitoloCtx.getProperty("Codice") : "";
-
-            // 2. Costruzione dei filtri per OData
-            var aFilters = [];
-
-            // Filtro 1: Codice Capitolo
-            if (sCodiceCapitolo) {
-                aFilters.push(new Filter("Codice", FilterOperator.EQ, String(sCodiceCapitolo).trim()));
-            }
-
-            // Filtro 2: Gruppo di KpiCodice selezionati (in logica OR)
-            var aKpiFilters = aSelectedItems.map(function (oItem) {
+            // Mappatura dinamica in base al campo Tipografico inviato da backend
+            aSelectedItems.forEach(function (oItem) {
                 var oKpiCtx = oItem.getBindingContext("modelloKPI");
-                return new Filter("KpiCodice", FilterOperator.EQ, oKpiCtx.getProperty("KpiCodice"));
-            });
+                var sTipoGraficoRaw = oKpiCtx.getProperty("Tipografico") || "";
+                var sTipoGrafico = String(sTipoGraficoRaw).trim().toLowerCase();
 
-            if (aKpiFilters.length > 0) {
-                aFilters.push(new Filter({
-                    filters: aKpiFilters,
-                    and: false
-                }));
-            }
+                // Se l'OData invia "pie", imposta grafico a torta; altrimenti di default istogramma stacked
+                var sVizType = (sTipoGrafico === "pie") ? "pie" : "stacked_column";
 
-            // 3. Esecuzione chiamata OData filtrata per /DatiSet
-            var oView = this.getView();
-            oView.setBusy(true);
-
-            this._fetchODataData("/DatiSet", null, "model/mockdata/Dati.json", aFilters)
-                .then(function (aDati) {
-                    // Aggiorna il modello locale con i dati ricevuti dal backend
-                    oView.getModel("modelloDatiPerformance").setData({ DatiJson: aDati });
-
-                    // Creazione dei grafici
-                    aSelectedItems.forEach(function (oItem) {
-                        var oKpiCtx = oItem.getBindingContext("modelloKPI");
-                        oContainer.addItem(this._createVizFrameCard(oKpiCtx, "column"));
-                    }.bind(this));
-                }.bind(this))
-                .catch(function (oError) {
-                    console.error("Errore durante il recupero dei dati per DatiSet:", oError);
-                })
-                .finally(function () {
-                    oView.setBusy(false);
-                });
+                oContainer.addItem(this._createVizFrameCard(oKpiCtx, sVizType));
+            }.bind(this));
         },
 
         _createVizFrameCard: function (oKpiCtx, sType) {
@@ -300,18 +269,20 @@ sap.ui.define([
             var sUM = oPrimoDato ? oPrimoDato.UM : "";
             var sDimLabel = oPrimoDato ? oPrimoDato.Etichetta : "Dato";
 
+            var sRealVizType = (sType === "column" || sType === "line") ? "stacked_column" : sType;
+
             var oVizFrame = new VizFrame({
-                vizType: sType,
+                vizType: sRealVizType,
                 width: "100%", height: "300px",
                 uiConfig: { applicationSet: "fiori" }
             });
 
             oVizFrame.setVizProperties({
                 title: { visible: false },
+                interaction: { noninteractiveMode: true },
                 plotArea: { 
                     dataLabel: { visible: true, style: { fontWeight: "bold" } },
-                    colorPalette: this._aCustomPalettes.eco_nature,
-                    gap: { barSpacing: 0.3 } 
+                    colorPalette: this._aCustomPalettes.eco_nature
                 },
                 valueAxis: { title: { visible: true, text: sUM } },
                 categoryAxis: { title: { visible: true, text: sDimLabel } },
@@ -342,7 +313,7 @@ sap.ui.define([
                     oVizFrame.addFeed(new FeedItem({ uid: "color", type: "Dimension", values: [sDimLabel] }));
                 }
             };
-            fnUpdateFeeds(sType);
+            fnUpdateFeeds(sRealVizType);
 
             var oPopover = new Popover();
             oPopover.connect(oVizFrame.getVizUid());
@@ -352,11 +323,44 @@ sap.ui.define([
                 type: "Transparent",
                 press: function (oEvent) {
                     var oTarget = oEvent.getSource();
+                    
+                    var oProps = oVizFrame.getVizProperties() || {};
+                    var bLabelsVisible = oProps.plotArea && oProps.plotArea.dataLabel && oProps.plotArea.dataLabel.visible !== undefined 
+                        ? oProps.plotArea.dataLabel.visible 
+                        : true;
+
                     new ActionSheet({
                         title: "Opzioni " + sTitolo,
                         buttons: [
-                            new Button({ text: "Istogramma", icon: "sap-icon://bar-chart", press: function() { oVizFrame.setVizType("column"); fnUpdateFeeds("column"); }}),
-                            new Button({ text: "Torta", icon: "sap-icon://pie-chart", press: function() { oVizFrame.setVizType("pie"); fnUpdateFeeds("pie"); }}),
+                            new Button({ 
+                                text: "Istogramma", 
+                                icon: "sap-icon://bar-chart", 
+                                press: function() { 
+                                    oVizFrame.setVizType("stacked_column"); 
+                                    fnUpdateFeeds("stacked_column"); 
+                                }
+                            }),
+                            new Button({ 
+                                text: "Torta", 
+                                icon: "sap-icon://pie-chart", 
+                                press: function() { 
+                                    oVizFrame.setVizType("pie"); 
+                                    fnUpdateFeeds("pie"); 
+                                }
+                            }),
+                            new Button({ 
+                                text: bLabelsVisible ? "Nascondi Valori" : "Mostra Valori", 
+                                icon: bLabelsVisible ? "sap-icon://hide" : "sap-icon://show", 
+                                press: function() { 
+                                    oVizFrame.setVizProperties({
+                                        plotArea: {
+                                            dataLabel: {
+                                                visible: !bLabelsVisible
+                                            }
+                                        }
+                                    });
+                                }
+                            }),
                             new Button({ text: "Palette Colori", icon: "sap-icon://palette", press: function() { this._openColorDialog(oVizFrame); }.bind(this) }),
                             new Button({ text: "Scarica Singolo", icon: "sap-icon://download", press: function() { 
                                 oVizFrame.setVizProperties({ title: { visible: true, text: sTitolo } });
@@ -434,6 +438,11 @@ sap.ui.define([
             var oL = this.byId("kpiSelector"); 
             oL.getItems().forEach(function (i) { oL.setSelectedItem(i, true); }); 
             this.onKpiSelectionChange(); 
+
+            var oKpiPanel = this.byId("kpiPanel");
+            if (oKpiPanel) {
+                oKpiPanel.setExpanded(false);
+            }
         },
 
         onDeselectAllKpi: function () { 
@@ -447,6 +456,7 @@ sap.ui.define([
         },
         
         _openColorDialog: function (oVizFrame) {
+            var oDialog;
             var oList = new List({
                 mode: "SingleSelectMaster",
                 selectionChange: function (oEvent) {
@@ -461,13 +471,17 @@ sap.ui.define([
                     new StandardListItem({ title: "Moderno Dark" }).addCustomData(new sap.ui.core.CustomData({ key: "k", value: "dark_modern" }))
                 ]
             });
-            var oDialog = new Dialog({ 
+
+            oDialog = new Dialog({ 
                 title: "Palette Colori", 
                 content: [oList], 
                 beginButton: new Button({ 
                     text: "Chiudi", 
                     press: function () { oDialog.close(); } 
-                }) 
+                }),
+                afterClose: function () {
+                    oDialog.destroy();
+                }
             });
             oDialog.open();
         }

@@ -43,7 +43,7 @@
                                     <Label text="{modelloSostenibilita>Sottotitolo}" design="Standard" class="sapUiTinyMarginTop" />
                                 </VBox>
                                 
-                                <!-- Pulsante Documento (Ben allineato e integrato) -->
+                                <!-- Pulsante Documento -->
                                 <Button 
                                     icon="sap-icon://chain-link" 
                                     type="Transparent"
@@ -68,31 +68,40 @@
                 <content>
                     <VBox class="sapUiSmallMargin">
                         
-                        <Title text="{i18n>selectKpiTitle}" level="H3" class="sapUiSmallMarginBottom" />
-                        
-                        <OverflowToolbar class="sapUiTinyMarginBottom">
-                            <Button text="{i18n>selectAllBtn}" press=".onSelectAllKpi" type="Transparent" icon="sap-icon://multiselect-all" />
-                            <Button text="{i18n>deselectAllBtn}" press=".onDeselectAllKpi" type="Transparent" icon="sap-icon://multiselect-none" />
-                        </OverflowToolbar>
+                        <!-- PANNELLO COMPRIMIBILE SELEZIONE KPI -->
+                        <Panel
+                            id="kpiPanel"
+                            headerText="{i18n>selectKpiTitle}"
+                            expandable="true"
+                            expanded="true"
+                            width="auto"
+                            class="sapUiNoContentPadding sapUiTinyMarginBottom">
+                            <content>
+                                <OverflowToolbar class="sapUiTinyMarginBottom">
+                                    <Button text="{i18n>selectAllBtn}" press=".onSelectAllKpi" type="Transparent" icon="sap-icon://multiselect-all" />
+                                    <Button text="{i18n>deselectAllBtn}" press=".onDeselectAllKpi" type="Transparent" icon="sap-icon://multiselect-none" />
+                                </OverflowToolbar>
 
-                        <List
-                            id="kpiSelector"
-                            mode="MultiSelect"
-                            selectionChange=".onKpiSelectionChange"
-                            items="{modelloKPI>/}"
-                            noDataText="{i18n>noKpiDataText}"
-                            growing="true">
-                            <StandardListItem
-                                title="{modelloKPI>Titolo}"
-                                description="{modelloKPI>Descrizione}"
-                                info="{modelloKPI>KpiCodice}" />
-                        </List>
+                                <List
+                                    id="kpiSelector"
+                                    mode="MultiSelect"
+                                    selectionChange=".onKpiSelectionChange"
+                                    items="{modelloKPI>/}"
+                                    noDataText="{i18n>noKpiDataText}"
+                                    growing="true">
+                                    <StandardListItem
+                                        title="{modelloKPI>Titolo}"
+                                        description="{modelloKPI>Descrizione}" />
+                                </List>
+                            </content>
+                        </Panel>
 
+                        <!-- CONTENITORE GRAFICI -->
                         <HBox
                             id="graphsContainer"
                             wrap="Wrap"
                             justifyContent="SpaceBetween"
-                            class="sapUiMediumMarginTop">
+                            class="sapUiSmallMarginTop">
                         </HBox>
 
                     </VBox>
