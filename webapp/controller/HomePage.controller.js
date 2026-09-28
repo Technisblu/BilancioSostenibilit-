@@ -21,32 +21,59 @@ sap.ui.define([
     "sap/m/List",
     "sap/m/StandardListItem",
     "sap/ui/core/util/File",
-    "sap/ui/model/FilterOperator"
-], function (Controller, JSONModel, Filter, MessageBox, MessageToast, IllustratedMessage, IllustratedMessageType, VizFrame, FlattenedDataset, FeedItem, Popover, VBox, HBox, OverflowToolbar, Button, Title, ToolbarSpacer, ActionSheet, Dialog, List, StandardListItem, File, FilterOperator) {
+    "sap/ui/model/FilterOperator",
+    "sap/ui/core/Fragment",          
+    "sap/ui/export/Spreadsheet",   
+    "sap/m/Column",                 
+    "sap/m/Text",                   
+    "sap/m/ColumnListItem"          
+], function (
+    Controller,
+    JSONModel,
+    Filter,
+    MessageBox,
+    MessageToast,
+    IllustratedMessage,
+    IllustratedMessageType,
+    VizFrame,
+    FlattenedDataset,
+    FeedItem,
+    Popover,
+    VBox,
+    HBox,
+    OverflowToolbar,
+    Button,
+    Title,
+    ToolbarSpacer,
+    ActionSheet,
+    Dialog,
+    List,
+    StandardListItem,
+    File,
+    FilterOperator,
+    Fragment,          
+    Spreadsheet,       
+    Column,            
+    Text,              
+    ColumnListItem     
+) {
     "use strict";
 
     return Controller.extend("bilanciosostenibilita.bds.controller.HomePage", {
 
         _aCustomPalettes: {
-            // 1. Sostenibilità (Verde Bosco, Salvia, Ocra e Terra)
             "eco_nature": [
                 "#2D5A27", "#E2B842", "#556B2F", "#F3D368", "#8B5A2B",
                 "#8F9E35", "#D4AF37", "#3B4D21", "#C7A75C", "#6B8E23"
             ],
-            
-            // 2. Technis Blu Corporate (Blu Zaffiro, Giallo Logo, Ciano e Grigio Ardesia)
             "technis_blu": [
                 "#1B365D", "#F2B831", "#2072B8", "#F7C95C", "#546E7A",
                 "#F57C00", "#5C9CE6", "#FFD54F", "#34495E", "#FFE082"
             ],
-            
-            // 3. Executive Analytics (Classico alto contrasto)
             "executive": [
                 "#1F77B4", "#FF7F0E", "#2CA02C", "#D62728", "#9467BD",
                 "#AEC7E8", "#FFBB78", "#98DF8A", "#FF9896", "#C5B0D5"
             ],
-
-            // 4. Berry, Teal & Amber (Prugna, Ottanio, Ambra e Lampone)
             "sunset_contrast": [
                 "#5B2C6F", "#008080", "#D35400", "#76D7C4", "#B03A2E",
                 "#117A65", "#F4D03F", "#884EA0", "#1F618D", "#E67E22"
@@ -474,7 +501,7 @@ sap.ui.define([
         onCloseDetail: function () { 
             this.byId("fclBDS").setLayout(sap.f.LayoutType.OneColumn); 
             this.byId("listCapitoli").removeSelections(true); 
-        },
+        }, 
         
         _openColorDialog: function (oVizFrame) {
             var oDialog;
@@ -516,6 +543,222 @@ sap.ui.define([
                 }
             });
             oDialog.open();
+        },
+
+        // ===================================================================
+        // CHIAMATA ODATA E GESTIONE SE16 FRAGMENT
+        // ===================================================================
+        onCallServizioDet: function (oEvent) {
+            if (oEvent && typeof oEvent.stopPropagation === "function") {
+                oEvent.stopPropagation();
+            }
+
+            var oButton = oEvent.getSource();
+            var oCtx = oButton.getBindingContext("modelloSostenibilita");
+
+            if (!oCtx) {
+                return;
+            }
+
+            var sServizioDet = oCtx.getProperty("ServizioDet");
+            var sCodiceCapitolo = oCtx.getProperty("Codice");
+
+            if (sServizioDet) {
+                var oView = this.getView();
+                oView.setBusy(true);
+
+                var sEntitySet = sServizioDet.startsWith("/") ? sServizioDet : "/" + sServizioDet;
+
+                this._fetchODataData(sEntitySet, "modelloDatiPerformance", null, [])
+                    .then(function (aData) {
+                        MessageToast.show("Dati caricati con successo da " + sServizioDet);
+                        console.log("Risposta del servizio " + sServizioDet + ":", aData);
+
+                        if (aData && aData.length > 0) {
+                            this.openSe16Dialog(aData, sServizioDet);
+                        } else {
+                            MessageToast.show("Nessun record disponibile per " + sServizioDet);
+                        }
+                    }.bind(this))
+                    .catch(function (oError) {
+                        console.error("Errore durante la chiamata a " + sServizioDet, oError);
+                        MessageBox.error("Errore nel recupero dei dati dal servizio " + sServizioDet);
+                    })
+                    .finally(function () {
+                        oView.setBusy(false);
+                    });
+            } else {
+                MessageToast.show("Nessun servizio di dettaglio disponibile per questo elemento.");
+            }
+        },
+
+        openSe16Dialog: function (aData, sTitle) {
+            var oView = this.getView();
+
+            this._aSe16CurrentData = aData || [];
+
+            if (!this._pSe16Dialog) {
+                this._pSe16Dialog = Fragment.load({
+                    id: oView.getId(),
+                    name: "bilanciosostenibilita.bds.fragment.Se16Dialog",
+                    controller: this
+                }).then(function (oDialog) {
+                    oView.addDependent(oDialog);
+                    return oDialog;
+                });
+            }
+
+            this._pSe16Dialog.then(function (oDialog) {
+                var oTitle = this.byId("idSe16Title");
+                if (oTitle) {
+                    oTitle.setText((sTitle || "Dettaglio Dati") + " (" + this._aSe16CurrentData.length + " record)");
+                }
+
+                this._buildDynamicTable(this._aSe16CurrentData);
+
+                var oSearch = this.byId("idSe16SearchField");
+                if (oSearch) {
+                    oSearch.setValue("");
+                }
+
+                oDialog.open();
+            }.bind(this));
+        },
+
+        _buildDynamicTable: function (aData) {
+            var oTable = this.byId("idSe16Table");
+            if (!oTable) { return; }
+
+            // Disabilita il layout fisso per permettere alle colonne di espandersi
+            if (oTable.setFixedLayout) {
+                oTable.setFixedLayout(false);
+            }
+
+            oTable.destroyColumns();
+            oTable.destroyItems();
+
+            if (!aData || aData.length === 0) {
+                return;
+            }
+
+            // Normalizzazione dati e formattazione date/valori
+            var aNormalizedData = aData.map(function (oRow) {
+                var oNewRow = {};
+                Object.keys(oRow).forEach(function (sKey) {
+                    if (sKey === "__metadata") { return; }
+                    var val = oRow[sKey];
+                    if (val instanceof Date) {
+                        var dd = String(val.getDate()).padStart(2, '0');
+                        var mm = String(val.getMonth() + 1).padStart(2, '0');
+                        var yyyy = val.getFullYear();
+                        oNewRow[sKey] = dd + "/" + mm + "/" + yyyy;
+                    } else {
+                        oNewRow[sKey] = val !== null && val !== undefined ? String(val) : "";
+                    }
+                });
+                return oNewRow;
+            });
+
+            this._aSe16CurrentData = aNormalizedData;
+
+            var aKeys = Object.keys(aNormalizedData[0]);
+
+            // 1. Generazione Colonne adattabili in larghezza
+            aKeys.forEach(function (sKey) {
+                oTable.addColumn(new Column({
+                    width: "auto",
+                    header: new Text({
+                        text: sKey.toUpperCase(),
+                        wrapping: false
+                    })
+                }));
+            });
+
+            // 2. Generazione Celle con wrapping=true per visualizzare l'intero contenuto senza punti di sospensione
+            var aCells = aKeys.map(function (sKey) {
+                return new Text({
+                    text: "{se16Model>" + sKey + "}",
+                    wrapping: true
+                });
+            });
+
+            // 3. Modello JSON locale per il fragment
+            var oJsonModel = new JSONModel({ results: aNormalizedData });
+            oTable.setModel(oJsonModel, "se16Model");
+
+            // 4. Binding delle righe
+            oTable.bindItems({
+                path: "se16Model>/results",
+                template: new ColumnListItem({
+                    cells: aCells
+                })
+            });
+        },
+
+        onSe16Search: function (oEvent) {
+            var sQuery = oEvent.getParameter("query") || oEvent.getParameter("newValue");
+            var oTable = this.byId("idSe16Table");
+            if (!oTable) { return; }
+
+            var oBinding = oTable.getBinding("items");
+            if (!oBinding) { return; }
+
+            if (!sQuery) {
+                oBinding.filter([]);
+                return;
+            }
+
+            var aData = this._aSe16CurrentData;
+            if (!aData || aData.length === 0) { return; }
+
+            var aKeys = Object.keys(aData[0]).filter(function (k) { return k !== "__metadata"; });
+            var aFilters = aKeys.map(function (sKey) {
+                return new Filter(sKey, FilterOperator.Contains, sQuery);
+            });
+
+            var oCombinedFilter = new Filter({
+                filters: aFilters,
+                and: false
+            });
+
+            oBinding.filter([oCombinedFilter]);
+        },
+
+        onSe16ExportExcel: function () {
+            var aData = this._aSe16CurrentData;
+            if (!aData || aData.length === 0) {
+                MessageToast.show("Nessun dato da esportare.");
+                return;
+            }
+
+            var aKeys = Object.keys(aData[0]).filter(function (k) { return k !== "__metadata"; });
+
+            var aColumns = aKeys.map(function (sKey) {
+                return {
+                    label: sKey.toUpperCase(),
+                    property: sKey,
+                    type: "string"
+                };
+            });
+
+            var oSettings = {
+                workbook: { columns: aColumns },
+                dataSource: aData,
+                fileName: "Estrazione_Dati.xlsx"
+            };
+
+            var oSheet = new Spreadsheet(oSettings);
+            oSheet.build().finally(function () {
+                oSheet.destroy();
+            });
+        },
+
+        onCloseSe16Dialog: function () {
+            if (this._pSe16Dialog) {
+                this._pSe16Dialog.then(function (oDialog) {
+                    oDialog.close();
+                });
+            }
         }
     });
 });

@@ -42,14 +42,23 @@
                                     <Title text="{modelloSostenibilita>Titolo}" level="H6" />
                                     <Label text="{modelloSostenibilita>Sottotitolo}" design="Standard" class="sapUiTinyMarginTop" />
                                 </VBox>
-                                
-                                <!-- Pulsante Documento -->
-                                <Button 
+                                <HBox alignItems="Center">
+                                    <!-- Pulsante Apri documentazione -->
+                                    <Button 
                                     icon="sap-icon://chain-link" 
                                     type="Transparent"
                                     tooltip="Apri documentazione"
                                     press=".onOpenDocLink" 
                                     visible="{= !!${modelloSostenibilita>Link} }" />
+
+                                    <!-- Pulsante Carica dettaglio -->
+                                    <Button 
+                                    icon="sap-icon://detail-view" 
+                                    type="Transparent"
+                                    tooltip="Carica dettaglio"
+                                    press=".onCallServizioDet" 
+                                    visible="{= !!${modelloSostenibilita>ServizioDet} }" />
+                                </HBox>
                             </HBox>
                         </CustomListItem>
 

@@ -1,0 +1,62 @@
+<core:FragmentDefinition
+    xmlns="sap.m"
+    xmlns:core="sap.ui.core">
+    <Dialog
+        id="idSe16Dialog"
+        title="Dettaglio Dati (SE16)"
+        contentWidth="90%"
+        contentHeight="80%"
+        resizable="true"
+        draggable="true">
+        
+        <!-- BARRA SUPERIORE: Ricerca ed Esportazione Excel -->
+        <subHeader>
+            <OverflowToolbar>
+                <SearchField
+                    id="idSe16SearchField"
+                    width="60%"
+                    placeholder="Cerca in tutti i campi..."
+                    search=".onSe16Search"
+                    liveChange=".onSe16Search" />
+                <ToolbarSpacer />
+                <Button
+                    icon="sap-icon://excel-attachment"
+                    text="Esporta Excel"
+                    type="Emphasized"
+                    press=".onSe16ExportExcel" />
+            </OverflowToolbar>
+        </subHeader>
+
+        <!-- CONTENUTO PRINCIPALE: Tabella Dinamica -->
+        <content>
+            <Table
+                id="idSe16Table"
+                growing="true"
+                growingScrollToLoad="true"
+                growingThreshold="50"
+                sticky="HeaderToolbar,ColumnHeaders"
+                noDataText="Nessun dato disponibile">
+                
+                <headerToolbar>
+                    <OverflowToolbar>
+                        <Title id="idSe16Title" text="Record estratti" />
+                    </OverflowToolbar>
+                </headerToolbar>
+
+                <columns>
+                    <!-- Le colonne verranno inserite dinamicamente via JavaScript -->
+                </columns>
+
+                <items>
+                    <!-- Le righe verranno inserite dinamicamente via JavaScript -->
+                </items>
+            </Table>
+        </content>
+
+        <!-- PIÈ DI PAGINA: Pulsante di Chiusura -->
+        <endButton>
+            <Button text="Chiudi" press=".onCloseSe16Dialog" />
+        </endButton>
+        
+    </Dialog>
+</core:FragmentDefinition>
