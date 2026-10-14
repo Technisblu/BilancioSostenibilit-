@@ -104,7 +104,10 @@
         "settings": {
           "defaultBindingMode": "TwoWay",
           "defaultCountMode": "Inline",
-          "useBatch": true
+          "useBatch": true,
+          "custom": {
+            "sap-language": "IT"
+            }
         }
       }
     },

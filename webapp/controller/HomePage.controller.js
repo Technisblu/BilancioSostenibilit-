@@ -24,9 +24,9 @@ sap.ui.define([
     "sap/ui/model/FilterOperator",
     "sap/ui/core/Fragment",          
     "sap/ui/export/Spreadsheet",   
-    "sap/m/Column",                 
-    "sap/m/Text",                   
-    "sap/m/ColumnListItem"          
+    "sap/m/Column",                
+    "sap/m/Text",                  
+    "sap/m/ColumnListItem"         
 ], function (
     Controller,
     JSONModel,
@@ -84,6 +84,7 @@ sap.ui.define([
             this.getView().setModel(new JSONModel([]), "modelloSostenibilita");
             this.getView().setModel(new JSONModel([]), "modelloKPI");
             this.getView().setModel(new JSONModel({ DatiJson: [] }), "modelloDatiPerformance");
+            this.getView().setModel(new JSONModel([]), "modelloDatiSe16");
 
             this._loadInitialData();
         },
@@ -561,7 +562,6 @@ sap.ui.define([
             }
 
             var sServizioDet = oCtx.getProperty("ServizioDet");
-            var sCodiceCapitolo = oCtx.getProperty("Codice");
 
             if (sServizioDet) {
                 var oView = this.getView();
@@ -569,7 +569,8 @@ sap.ui.define([
 
                 var sEntitySet = sServizioDet.startsWith("/") ? sServizioDet : "/" + sServizioDet;
 
-                this._fetchODataData(sEntitySet, "modelloDatiPerformance", null, [])
+                // Passiamo null come secondo parametro per evitare di sovrascrivere "modelloDatiPerformance"
+                this._fetchODataData(sEntitySet, null, null, [])
                     .then(function (aData) {
                         MessageToast.show("Dati caricati con successo da " + sServizioDet);
                         console.log("Risposta del servizio " + sServizioDet + ":", aData);
@@ -614,7 +615,7 @@ sap.ui.define([
                     oTitle.setText((sTitle || "Dettaglio Dati") + " (" + this._aSe16CurrentData.length + " record)");
                 }
 
-                this._buildDynamicTable(this._aSe16CurrentData);
+                this._buildDynamicTable(this._aSe16CurrentData, sTitle);
 
                 var oSearch = this.byId("idSe16SearchField");
                 if (oSearch) {
@@ -625,11 +626,10 @@ sap.ui.define([
             }.bind(this));
         },
 
-        _buildDynamicTable: function (aData) {
+        _buildDynamicTable: function (aData, sEntitySetName) {
             var oTable = this.byId("idSe16Table");
             if (!oTable) { return; }
 
-            // Disabilita il layout fisso per permettere alle colonne di espandersi
             if (oTable.setFixedLayout) {
                 oTable.setFixedLayout(false);
             }
@@ -641,7 +641,6 @@ sap.ui.define([
                 return;
             }
 
-            // Normalizzazione dati e formattazione date/valori
             var aNormalizedData = aData.map(function (oRow) {
                 var oNewRow = {};
                 Object.keys(oRow).forEach(function (sKey) {
@@ -660,39 +659,113 @@ sap.ui.define([
             });
 
             this._aSe16CurrentData = aNormalizedData;
-
             var aKeys = Object.keys(aNormalizedData[0]);
+            this._mSe16ColumnLabels = {};
 
-            // 1. Generazione Colonne adattabili in larghezza
-            aKeys.forEach(function (sKey) {
-                oTable.addColumn(new Column({
-                    width: "auto",
-                    header: new Text({
-                        text: sKey.toUpperCase(),
+            var oODataModel = this.getOwnerComponent().getModel("sgiOData");
+
+            var fnGetLabelsFromMetadata = function () {
+                var mLabels = {};
+                if (!oODataModel) { return mLabels; }
+
+                var oServiceMetadata = oODataModel.getServiceMetadata();
+                if (!oServiceMetadata || !oServiceMetadata.dataServices || !oServiceMetadata.dataServices.schema) {
+                    return mLabels;
+                }
+
+                var sCleanEntitySet = sEntitySetName ? (sEntitySetName.startsWith("/") ? sEntitySetName.substring(1) : sEntitySetName) : "";
+                var aSchemas = oServiceMetadata.dataServices.schema;
+                var oTargetEntityType = null;
+
+                for (var i = 0; i < aSchemas.length; i++) {
+                    var oSchema = aSchemas[i];
+                    if (oSchema.entityContainer) {
+                        var aContainers = Array.isArray(oSchema.entityContainer) ? oSchema.entityContainer : [oSchema.entityContainer];
+                        for (var j = 0; j < aContainers.length; j++) {
+                            var aEntitySets = aContainers[j].entitySet || [];
+                            var oES = aEntitySets.find(function (es) { return es.name === sCleanEntitySet; });
+                            if (oES) {
+                                var sEntityTypeFullName = oES.entityType;
+                                var sEntityTypeName = sEntityTypeFullName.split(".").pop();
+                                
+                                if (oSchema.entityType) {
+                                    var aEntityTypes = Array.isArray(oSchema.entityType) ? oSchema.entityType : [oSchema.entityType];
+                                    oTargetEntityType = aEntityTypes.find(function (et) { return et.name === sEntityTypeName; });
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if (oTargetEntityType) { break; }
+                }
+
+                if (oTargetEntityType && oTargetEntityType.property) {
+                    var aProps = Array.isArray(oTargetEntityType.property) ? oTargetEntityType.property : [oTargetEntityType.property];
+                    aProps.forEach(function (oProp) {
+                        var sPropName = oProp.name;
+                        var sLabel = oProp["sap:label"] || oProp["label"];
+
+                        if (!sLabel && oProp.extensions && Array.isArray(oProp.extensions)) {
+                            var oLabelExt = oProp.extensions.find(function (ext) {
+                                return ext.name === "label" || (ext.name && ext.name.endsWith("label"));
+                            });
+                            if (oLabelExt && oLabelExt.value) {
+                                sLabel = oLabelExt.value;
+                            }
+                        }
+
+                        if (sPropName) {
+                            mLabels[sPropName] = sLabel || sPropName;
+                        }
+                    });
+                }
+
+                return mLabels;
+            };
+
+            var fnBuildColumnsAndCells = function () {
+                var mMetadataLabels = fnGetLabelsFromMetadata();
+
+                aKeys.forEach(function (sKey) {
+                    var sLabelText = mMetadataLabels[sKey] || sKey.toUpperCase();
+                    this._mSe16ColumnLabels[sKey] = sLabelText;
+
+                    oTable.addColumn(new Column({
+                        width: "auto",
+                        header: new Text({
+                            text: sLabelText,
+                            wrapping: false
+                        })
+                    }));
+                }.bind(this));
+
+                var aCells = aKeys.map(function (sKey) {
+                    return new Text({
+                        text: "{se16Model>" + sKey + "}",
                         wrapping: false
-                    })
-                }));
-            });
-
-            // 2. Generazione Celle con wrapping=true per visualizzare l'intero contenuto senza punti di sospensione
-            var aCells = aKeys.map(function (sKey) {
-                return new Text({
-                    text: "{se16Model>" + sKey + "}",
-                    wrapping: true
+                    });
                 });
-            });
 
-            // 3. Modello JSON locale per il fragment
-            var oJsonModel = new JSONModel({ results: aNormalizedData });
-            oTable.setModel(oJsonModel, "se16Model");
+                var oJsonModel = new JSONModel({ results: aNormalizedData });
+                oTable.setModel(oJsonModel, "se16Model");
 
-            // 4. Binding delle righe
-            oTable.bindItems({
-                path: "se16Model>/results",
-                template: new ColumnListItem({
-                    cells: aCells
-                })
-            });
+                oTable.bindItems({
+                    path: "se16Model>/results",
+                    template: new ColumnListItem({
+                        cells: aCells
+                    })
+                });
+            }.bind(this);
+
+            if (oODataModel) {
+                oODataModel.metadataLoaded().then(function () {
+                    fnBuildColumnsAndCells();
+                }).catch(function () {
+                    fnBuildColumnsAndCells();
+                });
+            } else {
+                fnBuildColumnsAndCells();
+            }
         },
 
         onSe16Search: function (oEvent) {
@@ -732,10 +805,11 @@ sap.ui.define([
             }
 
             var aKeys = Object.keys(aData[0]).filter(function (k) { return k !== "__metadata"; });
+            var mLabels = this._mSe16ColumnLabels || {};
 
             var aColumns = aKeys.map(function (sKey) {
                 return {
-                    label: sKey.toUpperCase(),
+                    label: mLabels[sKey] || sKey.toUpperCase(),
                     property: sKey,
                     type: "string"
                 };
