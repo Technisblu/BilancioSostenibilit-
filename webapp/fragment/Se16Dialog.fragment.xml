@@ -36,12 +36,7 @@
                 growingThreshold="50"
                 sticky="HeaderToolbar,ColumnHeaders"
                 noDataText="Nessun dato disponibile">
-                
-                <headerToolbar>
-                    <OverflowToolbar>
-                        <Title id="idSe16Title" text="Record estratti" />
-                    </OverflowToolbar>
-                </headerToolbar>
+            
 
                 <columns>
                     <!-- Le colonne verranno inserite dinamicamente via JavaScript -->
