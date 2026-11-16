@@ -26,7 +26,17 @@ sap.ui.define([
     "sap/ui/export/Spreadsheet",   
     "sap/m/Column",                
     "sap/m/Text",                  
-    "sap/m/ColumnListItem"         
+    "sap/m/ColumnListItem",
+    "sap/m/Label",
+    "sap/m/Input",
+    "sap/m/Select",
+    "sap/m/DateRangeSelection",
+    "sap/ui/core/Item",
+    "sap/m/MultiInput",
+    "sap/m/Token",
+    "sap/m/SearchField",
+    "sap/m/Toolbar",
+    "sap/ui/unified/DateTypeRange"
 ], function (
     Controller,
     JSONModel,
@@ -55,7 +65,17 @@ sap.ui.define([
     Spreadsheet,       
     Column,            
     Text,              
-    ColumnListItem     
+    ColumnListItem,
+    Label,
+    Input,
+    Select,
+    DateRangeSelection,
+    Item,
+    MultiInput,
+    Token,
+    SearchField,
+    Toolbar,
+    DateTypeRange
 ) {
     "use strict";
 
@@ -637,6 +657,14 @@ sap.ui.define([
             oTable.destroyColumns();
             oTable.destroyItems();
 
+            // Reset dei filtri dinamici e della ricerca
+            this._sSe16SearchQuery = "";
+            this._mSe16Filters = {};
+            var oFilterBox = this.byId("idSe16FilterBox");
+            if (oFilterBox) { oFilterBox.destroyItems(); }
+            var oFilterPanel = this.byId("idSe16FilterPanel");
+            if (oFilterPanel) { oFilterPanel.setVisible(false); }
+
             if (!aData || aData.length === 0) {
                 return;
             }
@@ -666,62 +694,19 @@ sap.ui.define([
 
             var fnGetLabelsFromMetadata = function () {
                 var mLabels = {};
-                if (!oODataModel) { return mLabels; }
-
-                var oServiceMetadata = oODataModel.getServiceMetadata();
-                if (!oServiceMetadata || !oServiceMetadata.dataServices || !oServiceMetadata.dataServices.schema) {
-                    return mLabels;
-                }
-
-                var sCleanEntitySet = sEntitySetName ? (sEntitySetName.startsWith("/") ? sEntitySetName.substring(1) : sEntitySetName) : "";
-                var aSchemas = oServiceMetadata.dataServices.schema;
-                var oTargetEntityType = null;
-
-                for (var i = 0; i < aSchemas.length; i++) {
-                    var oSchema = aSchemas[i];
-                    if (oSchema.entityContainer) {
-                        var aContainers = Array.isArray(oSchema.entityContainer) ? oSchema.entityContainer : [oSchema.entityContainer];
-                        for (var j = 0; j < aContainers.length; j++) {
-                            var aEntitySets = aContainers[j].entitySet || [];
-                            var oES = aEntitySets.find(function (es) { return es.name === sCleanEntitySet; });
-                            if (oES) {
-                                var sEntityTypeFullName = oES.entityType;
-                                var sEntityTypeName = sEntityTypeFullName.split(".").pop();
-                                
-                                if (oSchema.entityType) {
-                                    var aEntityTypes = Array.isArray(oSchema.entityType) ? oSchema.entityType : [oSchema.entityType];
-                                    oTargetEntityType = aEntityTypes.find(function (et) { return et.name === sEntityTypeName; });
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    if (oTargetEntityType) { break; }
-                }
+                var oTargetEntityType = this._getSe16EntityType(sEntitySetName);
 
                 if (oTargetEntityType && oTargetEntityType.property) {
                     var aProps = Array.isArray(oTargetEntityType.property) ? oTargetEntityType.property : [oTargetEntityType.property];
                     aProps.forEach(function (oProp) {
-                        var sPropName = oProp.name;
-                        var sLabel = oProp["sap:label"] || oProp["label"];
-
-                        if (!sLabel && oProp.extensions && Array.isArray(oProp.extensions)) {
-                            var oLabelExt = oProp.extensions.find(function (ext) {
-                                return ext.name === "label" || (ext.name && ext.name.endsWith("label"));
-                            });
-                            if (oLabelExt && oLabelExt.value) {
-                                sLabel = oLabelExt.value;
-                            }
+                        if (oProp.name) {
+                            mLabels[oProp.name] = this._getSapExt(oProp, "label") || oProp.name;
                         }
-
-                        if (sPropName) {
-                            mLabels[sPropName] = sLabel || sPropName;
-                        }
-                    });
+                    }.bind(this));
                 }
 
                 return mLabels;
-            };
+            }.bind(this);
 
             var fnBuildColumnsAndCells = function () {
                 var mMetadataLabels = fnGetLabelsFromMetadata();
@@ -755,6 +740,9 @@ sap.ui.define([
                         cells: aCells
                     })
                 });
+
+                // Filtri dinamici basati su sap:filterable del metadata
+                this._buildSe16Filters(sEntitySetName, aKeys);
             }.bind(this);
 
             if (oODataModel) {
@@ -768,33 +756,346 @@ sap.ui.define([
             }
         },
 
-        onSe16Search: function (oEvent) {
-            var sQuery = oEvent.getParameter("query") || oEvent.getParameter("newValue");
-            var oTable = this.byId("idSe16Table");
-            if (!oTable) { return; }
+        // ===================================================================
+        // FILTRI DINAMICI (da sap:filterable del metadata)
+        // ===================================================================
 
-            var oBinding = oTable.getBinding("items");
-            if (!oBinding) { return; }
+        /** Legge un attributo sap:* di una property, sia in forma diretta che da extensions */
+        _getSapExt: function (oProp, sName) {
+            var vValue = oProp["sap:" + sName];
+            if (vValue === undefined && Array.isArray(oProp.extensions)) {
+                var oExt = oProp.extensions.find(function (e) {
+                    return e.name === sName && (!e.namespace || e.namespace.indexOf("SAPData") > -1);
+                });
+                vValue = oExt ? oExt.value : undefined;
+            }
+            return vValue;
+        },
 
-            if (!sQuery) {
-                oBinding.filter([]);
+        /** Restituisce l'EntityType (dal metadata del modello sgiOData) dell'EntitySet indicato */
+        _getSe16EntityType: function (sEntitySetName) {
+            var oODataModel = this.getOwnerComponent().getModel("sgiOData");
+            if (!oODataModel || !sEntitySetName) { return null; }
+
+            var oMeta = oODataModel.getServiceMetadata();
+            if (!oMeta || !oMeta.dataServices || !oMeta.dataServices.schema) { return null; }
+
+            var sSet = sEntitySetName.startsWith("/") ? sEntitySetName.substring(1) : sEntitySetName;
+            var aSchemas = oMeta.dataServices.schema;
+
+            for (var i = 0; i < aSchemas.length; i++) {
+                var oSchema = aSchemas[i];
+                if (!oSchema.entityContainer) { continue; }
+
+                var aContainers = Array.isArray(oSchema.entityContainer) ? oSchema.entityContainer : [oSchema.entityContainer];
+                for (var j = 0; j < aContainers.length; j++) {
+                    var aSets = aContainers[j].entitySet || [];
+                    var oES = aSets.find(function (es) { return es.name === sSet; });
+                    if (oES) {
+                        var sTypeName = oES.entityType.split(".").pop();
+                        var aTypes = Array.isArray(oSchema.entityType) ? oSchema.entityType : (oSchema.entityType ? [oSchema.entityType] : []);
+                        return aTypes.find(function (et) { return et.name === sTypeName; }) || null;
+                    }
+                }
+            }
+            return null;
+        },
+
+        /** Crea i controlli di filtro per ogni property filtrabile e presente nei dati */
+        _buildSe16Filters: function (sEntitySetName, aKeys) {
+            var oBox = this.byId("idSe16FilterBox");
+            var oPanel = this.byId("idSe16FilterPanel");
+            if (!oBox || !oPanel) {
+                console.warn("[Se16] idSe16FilterPanel / idSe16FilterBox non trovati: Se16Dialog.fragment.xml non aggiornato o in cache.");
                 return;
             }
 
+            oBox.destroyItems();
+            this._mSe16Filters = {};
+
+            var oEntityType = this._getSe16EntityType(sEntitySetName);
+            if (!oEntityType || !oEntityType.property) {
+                console.warn("[Se16] EntityType non trovato nel metadata per l'EntitySet: " + sEntitySetName);
+                oPanel.setVisible(false);
+                return;
+            }
+
+            var aProps = Array.isArray(oEntityType.property) ? oEntityType.property : [oEntityType.property];
+            var mLabels = this._mSe16ColumnLabels || {};
+            var aNumeric = ["Edm.Decimal", "Edm.Double", "Edm.Single", "Edm.Int16", "Edm.Int32", "Edm.Int64", "Edm.Byte", "Edm.SByte"];
+            var aDates = ["Edm.DateTime", "Edm.DateTimeOffset"];
+            var fnOnChange = this._applySe16Filters.bind(this);
+
+            aProps.forEach(function (oProp) {
+                var sKey = oProp.name;
+
+                // In OData V2 l'assenza di sap:filterable equivale a "true"
+                if (aKeys.indexOf(sKey) === -1 || String(this._getSapExt(oProp, "filterable")) === "false") {
+                    console.log("[Se16] Filtro escluso:", sKey, "| nei dati:", aKeys.indexOf(sKey) > -1,
+                        "| sap:filterable =", this._getSapExt(oProp, "filterable"));
+                    return;
+                }
+
+                var sType = oProp.type;
+                var oControl;
+                var sKind;
+                var aValues = [];
+                console.log("[Se16] Campo", sKey, "| tipo:", sType, "| valori di esempio:",
+                    this._getSe16DistinctValues(sKey, false).slice(0, 5));
+
+                if (aDates.indexOf(sType) > -1) {
+                    // Date (Edm.DateTime / Edm.DateTimeOffset): campo data con calendario.
+                    // I giorni presenti nella lista sono evidenziati nel calendario.
+                    sKind = "date";
+                    oControl = new DateRangeSelection({
+                        width: "100%",
+                        displayFormat: "dd/MM/yyyy",
+                        change: fnOnChange
+                    });
+                    var aDateObjs = this._getSe16DistinctDates(sKey);
+                    if (aDateObjs.length) {
+                        oControl.setMinDate(aDateObjs[0]);
+                        oControl.setMaxDate(aDateObjs[aDateObjs.length - 1]);
+                        oControl.setInitialFocusedDate(aDateObjs[0]);
+                        aDateObjs.forEach(function (d) {
+                            oControl.addSpecialDate(new DateTypeRange({ startDate: d, type: "Type01" }));
+                        });
+                    }
+                } else if (sType === "Edm.Boolean") {
+                    sKind = "boolean";
+                    oControl = new Select({
+                        width: "100%",
+                        items: [
+                            new Item({ key: "", text: "Tutti" }),
+                            new Item({ key: "true", text: "Sì" }),
+                            new Item({ key: "false", text: "No" })
+                        ],
+                        change: fnOnChange
+                    });
+                } else {
+                    // Matchcode: suggerimenti + F4 con i valori presenti nella lista
+                    sKind = "values";
+                    aValues = this._getSe16DistinctValues(sKey, aNumeric.indexOf(sType) > -1);
+                    oControl = this._createSe16Matchcode(sKey, mLabels[sKey] || sKey, aValues, fnOnChange);
+                }
+
+                this._mSe16Filters[sKey] = { kind: sKind, control: oControl, values: aValues };
+
+                oBox.addItem(new VBox({
+                    width: "14rem",
+                    items: [
+                        new Label({ text: mLabels[sKey] || sKey, labelFor: oControl, wrapping: false }),
+                        oControl
+                    ]
+                }).addStyleClass("sapUiSmallMarginEnd sapUiTinyMarginBottom"));
+            }.bind(this));
+
+            console.log("[Se16] Filtri creati per:", Object.keys(this._mSe16Filters));
+            oPanel.setVisible(Object.keys(this._mSe16Filters).length > 0);
+        },
+
+        /** Trasforma "dd/mm/yyyy", "yyyy-mm-dd" o "yyyymmdd" in Date (null se non valida) */
+        _parseSe16Date: function (sValue) {
+            var m, y, mo, d;
+            sValue = (sValue || "").trim();
+            if ((m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(sValue))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+            else if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(sValue))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+            else if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(sValue))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+            else { return null; }
+            var oDate = new Date(y, mo - 1, d);
+            return (oDate.getFullYear() === y && oDate.getMonth() === mo - 1 && oDate.getDate() === d) ? oDate : null;
+        },
+
+        /** Date distinte (oggetti Date, ordinate) presenti nella lista per la colonna */
+        _getSe16DistinctDates: function (sKey) {
+            var mSeen = {};
+            var aDates = [];
+            this._getSe16DistinctValues(sKey, false).forEach(function (v) {
+                var d = this._parseSe16Date(v);
+                if (d && !mSeen[d.getTime()]) { mSeen[d.getTime()] = true; aDates.push(d); }
+            }.bind(this));
+            return aDates.sort(function (a, b) { return a - b; });
+        },
+
+        /** Valori distinti (non vuoti, ordinati) presenti nella lista per la colonna */
+        _getSe16DistinctValues: function (sKey, bNumeric) {
+            var mSeen = {};
+            (this._aSe16CurrentData || []).forEach(function (r) {
+                var v = r[sKey];
+                if (v !== "" && v !== undefined) { mSeen[v] = true; }
+            });
+            var aVals = Object.keys(mSeen);
+            var bAllNum = bNumeric || aVals.every(function (v) { return v.trim() !== "" && !isNaN(Number(v)); });
+            aVals.sort(function (a, b) {
+                return bAllNum ? Number(a) - Number(b) : a.localeCompare(b, "it", { sensitivity: "base" });
+            });
+            return aVals;
+        },
+
+        /** MultiInput con suggerimenti (contains), validazione sui soli valori esistenti e F4 */
+        _createSe16Matchcode: function (sKey, sLabel, aValues, fnOnChange) {
+            var mCanonical = {};
+            aValues.forEach(function (v) { mCanonical[v.toUpperCase()] = v; });
+
+            var oMI = new MultiInput({
+                width: "100%",
+                showValueHelp: true,
+                showSuggestion: true,
+                startSuggestion: 1,
+                suggestionItems: aValues.map(function (v) { return new Item({ key: v, text: v }); }),
+                valueHelpRequest: function () { this._openSe16ValueHelp(sKey, sLabel, oMI, fnOnChange); }.bind(this),
+                tokenUpdate: function () { setTimeout(fnOnChange, 0); }
+            });
+
+            oMI.setFilterFunction(function (sTerm, oItem) {
+                return (oItem.getText() || "").toUpperCase().indexOf((sTerm || "").toUpperCase()) > -1;
+            });
+
+            // Invio su testo libero: accetta solo valori presenti nella lista
+            oMI.addValidator(function (oArgs) {
+                var sVal = mCanonical[(oArgs.text || "").trim().toUpperCase()];
+                return sVal ? new Token({ key: sVal, text: sVal }) : null;
+            });
+
+            return oMI;
+        },
+
+        /** F4: lista dei valori presenti con ricerca e selezione multipla */
+        _openSe16ValueHelp: function (sKey, sLabel, oMI, fnOnChange) {
+            var aValues = this._mSe16Filters[sKey].values || [];
+            var mSel = {};
+            oMI.getTokens().forEach(function (t) { mSel[t.getKey()] = true; });
+
+            console.log("[Se16] F4", sKey, "- valori disponibili:", aValues.length);
+
+            var oModel = new JSONModel(aValues.map(function (v) {
+                return { text: v, selected: !!mSel[v] };
+            }));
+
+            var oList = new List({
+                mode: "MultiSelect",
+                includeItemInSelection: true,
+                growing: true,
+                growingThreshold: 100,
+                noDataText: "Nessun valore presente nella lista"
+            });
+            oList.setModel(oModel);
+            oList.bindItems({
+                path: "/",
+                template: new StandardListItem({ title: "{text}", selected: "{selected}" })
+            });
+
+            var oSearch = new SearchField({
+                width: "100%",
+                liveChange: function (oEvt) {
+                    var sVal = oEvt.getParameter("newValue") || "";
+                    oList.getBinding("items").filter(sVal ? [new Filter("text", FilterOperator.Contains, sVal)] : []);
+                }
+            });
+
+            var oDlg = new Dialog({
+                title: sLabel,
+                contentWidth: "28rem",
+                contentHeight: "30rem",
+                subHeader: new Toolbar({ content: [oSearch] }),
+                content: [oList],
+                beginButton: new Button({
+                    text: "OK",
+                    type: "Emphasized",
+                    press: function () {
+                        var aSel = oModel.getData().filter(function (o) { return o.selected; });
+                        oMI.setTokens(aSel.map(function (o) { return new Token({ key: o.text, text: o.text }); }));
+                        oDlg.close();
+                        fnOnChange();
+                    }
+                }),
+                endButton: new Button({ text: "Annulla", press: function () { oDlg.close(); } }),
+                afterClose: function () { oDlg.destroy(); }
+            });
+            this.getView().addDependent(oDlg);
+            oDlg.open();
+        },
+
+        /** Costruisce il Filter per un singolo campo, oppure null se il campo è vuoto */
+        _getSe16FieldFilter: function (sKey, oDesc) {
+            var oCtrl = oDesc.control;
+
+            switch (oDesc.kind) {
+                case "values": {
+                    var aTokens = oCtrl.getTokens();
+                    if (!aTokens.length) { return null; }
+                    return new Filter({
+                        filters: aTokens.map(function (t) { return new Filter(sKey, FilterOperator.EQ, t.getKey()); }),
+                        and: false
+                    });
+                }
+                case "boolean": {
+                    var sBool = oCtrl.getSelectedKey();
+                    return sBool ? new Filter(sKey, FilterOperator.EQ, sBool) : null;
+                }
+                case "date": {
+                    var dFrom = oCtrl.getDateValue();
+                    var dTo = oCtrl.getSecondDateValue() || dFrom;
+                    if (!dFrom) { return null; }
+                    var oFrom = new Date(dFrom.getFullYear(), dFrom.getMonth(), dFrom.getDate());
+                    var oTo = new Date(dTo.getFullYear(), dTo.getMonth(), dTo.getDate());
+                    return new Filter({
+                        path: sKey,
+                        test: function (v) {
+                            var d = this._parseSe16Date(v);
+                            return !!d && d >= oFrom && d <= oTo;
+                        }.bind(this)
+                    });
+                }
+            }
+            return null;
+        },
+
+        /** Applica insieme ricerca globale (OR tra i campi) e filtri per campo (AND) */
+        _applySe16Filters: function () {
+            var oTable = this.byId("idSe16Table");
+            var oBinding = oTable && oTable.getBinding("items");
+            if (!oBinding) { return; }
+
+            var aAll = [];
+
+            var sQuery = this._sSe16SearchQuery;
             var aData = this._aSe16CurrentData;
-            if (!aData || aData.length === 0) { return; }
+            if (sQuery && aData && aData.length > 0) {
+                var aSearch = Object.keys(aData[0]).filter(function (k) { return k !== "__metadata"; })
+                    .map(function (sKey) { return new Filter(sKey, FilterOperator.Contains, sQuery); });
+                aAll.push(new Filter({ filters: aSearch, and: false }));
+            }
 
-            var aKeys = Object.keys(aData[0]).filter(function (k) { return k !== "__metadata"; });
-            var aFilters = aKeys.map(function (sKey) {
-                return new Filter(sKey, FilterOperator.Contains, sQuery);
+            var mFilters = this._mSe16Filters || {};
+            Object.keys(mFilters).forEach(function (sKey) {
+                var oFilter = this._getSe16FieldFilter(sKey, mFilters[sKey]);
+                if (oFilter) { aAll.push(oFilter); }
+            }.bind(this));
+
+            // Un unico filtro AND evita che UI5 faccia OR tra filtri sulla stessa property
+            oBinding.filter(aAll.length ? [new Filter({ filters: aAll, and: true })] : []);
+        },
+
+        onSe16ResetFilters: function () {
+            var mFilters = this._mSe16Filters || {};
+            Object.keys(mFilters).forEach(function (sKey) {
+                var oDesc = mFilters[sKey];
+                if (oDesc.kind === "boolean") {
+                    oDesc.control.setSelectedKey("");
+                } else if (oDesc.kind === "values") {
+                    oDesc.control.removeAllTokens();
+                    oDesc.control.setValue("");
+                } else {
+                    oDesc.control.setValue("");
+                }
             });
+            this._applySe16Filters();
+        },
 
-            var oCombinedFilter = new Filter({
-                filters: aFilters,
-                and: false
-            });
-
-            oBinding.filter([oCombinedFilter]);
+        onSe16Search: function (oEvent) {
+            this._sSe16SearchQuery = oEvent.getParameter("query") || oEvent.getParameter("newValue") || "";
+            this._applySe16Filters();
         },
 
         onSe16ExportExcel: function () {

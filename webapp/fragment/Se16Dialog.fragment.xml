@@ -29,6 +29,32 @@
 
         <!-- CONTENUTO PRINCIPALE: Tabella Dinamica -->
         <content>
+            <!-- FILTRI DINAMICI: popolati via JS dal metadata (sap:filterable) -->
+            <Panel
+                id="idSe16FilterPanel"
+                visible="false"
+                expandable="true"
+                expanded="true"
+                class="sapUiNoContentPadding sapUiSmallMarginBeginEnd sapUiTinyMarginTop">
+                <headerToolbar>
+                    <OverflowToolbar>
+                        <Title text="Filtri" />
+                        <ToolbarSpacer />
+                        <Button
+                            icon="sap-icon://clear-filter"
+                            text="Reset"
+                            type="Transparent"
+                            press=".onSe16ResetFilters" />
+                    </OverflowToolbar>
+                </headerToolbar>
+                <content>
+                    <FlexBox
+                        id="idSe16FilterBox"
+                        wrap="Wrap"
+                        class="sapUiSmallMargin" />
+                </content>
+            </Panel>
+
             <Table
                 id="idSe16Table"
                 growing="true"
